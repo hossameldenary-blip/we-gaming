@@ -13,8 +13,13 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = r"C:\Users\Lemo Store\AppData\Local\Programs\WE Gaming 4"
-EXE = os.path.join(APP_DIR, "WE-Gaming-2.5.2.exe")
 OUT_DIR = os.path.abspath(os.path.join(HERE, "..", "WE-Gaming"))
+# النسخة الخام بتتنقل بعد التسطيب، فبندوّر على أول ملف موجود من القائمة دي.
+BASE_CANDIDATES = [
+    os.path.join(APP_DIR, "WE-Gaming-2.5.2.exe"),
+    os.path.join(HERE, "..", "backup", "base", "WE-Gaming-2.5.7-beta.exe"),
+]
+EXE = next((path for path in BASE_CANDIDATES if os.path.exists(path)), BASE_CANDIDATES[0])
 LOGIN_SRC = os.path.join(HERE, "login_new.py")
 FEATURES = [
     ("hossgaming.money", os.path.join(HERE, "money_new.py")),
@@ -52,10 +57,12 @@ FEATURES = [
     ("hossgaming.qrset", os.path.join(HERE, "qrset_new.py")),
     ("hossgaming.qrnotify", os.path.join(HERE, "qrnotify_new.py")),
     ("hossgaming.qrreport", os.path.join(HERE, "qrreport_new.py")),
+    ("hossgaming.shiftops", os.path.join(HERE, "shiftops_new.py")),
     ("hossgaming.oplog", os.path.join(HERE, "oplog.py")),
     ("hossgaming.sync_client", os.path.join(HERE, "sync_client.py")),
     ("hossgaming.remote_apply", os.path.join(HERE, "remote_apply.py")),
     ("hossgaming.sync_panel", os.path.join(HERE, "sync_panel_new.py")),
+    ("hossgaming.branchloc", os.path.join(HERE, "branchloc_new.py")),
 ]
 
 MAGIC = b"MEI\014\013\012\013\016"
@@ -217,7 +224,7 @@ def main():
     archive_length = toc_offset + len(toc_data) + COOKIE_LENGTH
     out += struct.pack(COOKIE_FORMAT, MAGIC, archive_length, toc_offset, len(toc_data), pyvers, pylib)
 
-    target = os.path.join(OUT_DIR, "WE-Gaming-2.5.5-beta.exe")
+    target = os.path.join(OUT_DIR, "WE-Gaming-2.5.7-beta.exe")
     if out == blob:
         raise SystemExit("replacement output is byte-identical to source executable")
     with open(target, "wb") as fp:

@@ -43,6 +43,7 @@ JOURNAL_TABLES = (
     "sales",
     "products",
     "cash_movements",
+    "shifts",
 )
 
 # الدوال اللي بتتلف في Database لو حبينا نفعّل التسجيل التلقائي.
@@ -465,6 +466,39 @@ def operation(db, kind: str, payload=None, user=None, device_id=None, **kwargs):
             raise
         else:
             finish(db, op)
+
+
+def record_change(db, kind: str, entity: str, entity_id, action: str,
+                  snapshot, payload=None, user=None, device_id=None) -> Op:
+    """يسجّل تغييرًا وقع بالفعل خارج ``op_context`` (زي فتح وردية أو جلسة).
+
+    الدوال اللي البرنامج بيعمل commit جوه نفسها ما ينفعش تتلف في ``operation``
+    من غير ما نكسر ترتيب premium/remote_apply، فنكتب النيّة والسطر بعد ما
+    الدالة الأصلية ترجع. أي فشل هنا بيرمي استثناء للمستدعي اللي بيقرر يكمل ولا لأ.
+    """
+    ensure_schema(db)
+    op = begin(db, kind, payload=payload, user=user, device_id=device_id)
+    if op.status != STATUS_PENDING:
+        return op
+    connection = db._conn
+    try:
+        connection.execute(
+            """INSERT INTO op_journal(
+                op_id, seq, tenant, branch, kind, entity, entity_id, action,
+                payload, created_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            (op.op_id, op.seq, op.tenant, op.branch, op.kind, str(entity),
+             _int_or_none(entity_id), str(action), _dumps(snapshot or {}), now_iso()),
+        )
+        connection.commit()
+    except Exception as exc:
+        try:
+            connection.rollback()
+        except Exception:
+            pass
+        fail(db, op, f"{type(exc).__name__}: {exc}")
+        raise
+    return finish(db, op)
 
 
 # --------------------------------------------------------------------------- #

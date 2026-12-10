@@ -3,9 +3,13 @@ export type Entity =
   | 'sales'
   | 'device_tabs'
   | 'device_tab_items'
+  | 'table_tabs'
+  | 'table_tab_items'
   | 'session_deposits'
   | 'products'
   | 'cash_movements'
+  | 'shifts'
+  | 'branch_settings'
 
 export type OperationKind =
   | 'session_open'
@@ -15,6 +19,8 @@ export type OperationKind =
   | 'order_cancel'
   | 'payment'
   | 'expense_add'
+  | 'shift_open'
+  | 'shift_close'
 
 export type RowChange = {
   position: number

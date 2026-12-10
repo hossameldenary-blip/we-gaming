@@ -9,10 +9,10 @@
 ;   ISCC.exe /DSANDBOX packaging\WE-Gaming-4.iss
 
 #define AppName "WE Gaming"
-#define AppVersion "2.5.5 beta"
+#define AppVersion "2.5.7 beta"
 #define AppPublisher "WE Gaming"
-#define AppExeName "WE-Gaming-2.5.5-beta.exe"
-#define BuildNo "2.5.5.1210"
+#define AppExeName "WE-Gaming-2.5.7-beta.exe"
+#define BuildNo "2.5.7.1210"
 
 #ifdef SANDBOX
   #define AppId "{{7B5D2C1E-6F3A-4E9B-9C2D-3A1F5E7D8B60}"
@@ -23,7 +23,7 @@
   #define AppId "{{1C3F69F7-BE83-40C9-8310-962625A5C1A6}"
   #define UninstallKey "{1C3F69F7-BE83-40C9-8310-962625A5C1A6}_is1"
   #define DefaultDir "{localappdata}\Programs\WE Gaming 4"
-  #define OutputBase "WE-Gaming-Setup-2.5.5-beta"
+  #define OutputBase "WE-Gaming-Setup-2.5.7-beta"
 #endif
 
 [Setup]
@@ -62,7 +62,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: checkablealon
 
 [Files]
 ; the app itself — never a shop's database, backups, receipt logo or personal config
-Source: "..\WE-Gaming\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.db,*.db-wal,*.db-shm,*.bak,*.log,*.old,WE-Gaming.exe,WE-Gaming-sync*.exe,WE-Gaming-2.5.1.exe,WE-Gaming-2.5.2.exe,WE-Gaming-2.5.3-beta.exe,WE-Gaming-2.5.4-beta.exe,WE-Gaming-2.5.5-beta.exe,data\*,data\backups\*"
+Source: "..\WE-Gaming\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.db,*.db-wal,*.db-shm,*.bak,*.log,*.old,WE-Gaming.exe,WE-Gaming-sync*.exe,WE-Gaming-2.5.1.exe,WE-Gaming-2.5.2.exe,WE-Gaming-2.5.3-beta.exe,WE-Gaming-2.5.4-beta.exe,WE-Gaming-2.5.5-beta.exe,WE-Gaming-2.5.6-beta.exe,WE-Gaming-2.5.7-beta.exe,data\*,data\backups\*"
 Source: "..\WE-Gaming\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; The cloud connection settings live outside the program, in the program's data folder.
 Source: "..\database\sync_config.template.json"; DestDir: "{app}\data"; DestName: "sync_config.json"; Flags: onlyifdoesntexist uninsneveruninstall

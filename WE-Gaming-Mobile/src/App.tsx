@@ -1,22 +1,30 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  ArrowDownLeft, ArrowUpRight, Bell, Boxes, Check, CircleDollarSign, Clock3,
-  Gamepad2, Home, Minus, Package, Plus, RefreshCw, Settings2, ShieldCheck,
-  Smartphone, Wifi, WifiOff, X,
+  ArrowDownLeft, Bell, Boxes, Calculator, Check, ChevronLeft, CircleDollarSign,
+  Clock3, Coins, Gamepad2, Home, LogOut, Minus, Package, Plus, ReceiptText, RefreshCw,
+  Settings2, ShieldCheck, Smartphone, Table2, Timer, Users, Wallet, Wifi, WifiOff, X,
 } from 'lucide-react'
-import { activateDevice, explainCloudError, supabaseReady } from './supabase'
+import { activateDevice, explainCloudError, supabase, supabaseReady } from './supabase'
 import {
-  enqueueOperation, getIdentity, getLocalEvents, getMeta, getMirrorRows,
-  getQueuedOperations, openLocalDatabase, saveSyncMetrics, updateQueuedOperation,
+  clearLocalDatabase, enqueueOperation, getIdentity, getLocalEvents, getMeta, getMirrorRows,
+  getQueuedOperations, openLocalDatabase, saveSyncMetrics, setMeta, updateQueuedOperation,
 } from './localDb'
 import { createOperation, offsetIso, rowChange, temporaryId } from './operationFactory'
 import { buildFinancialOperation, rebuildFinancialOperation } from './financialOps'
 import { deviceTabItemSnapshot, deviceTabSnapshot, productQuantitySnapshot, sessionSnapshot } from './snapshotFactory'
 import { readSyncSummary, runSync, testConnection } from './syncEngine'
+import {
+  cafeTableLabel, cafeTabTotal, currentCharge, elapsedSeconds, hallDeviceLabel,
+  isOpenSession, isOpenTab, isToday, itemsOfTab,
+  openShiftOf, rowsOf, saleOfTab, sessionPayments, sessionTabTotal, shiftLedger,
+  shiftOwner, SHIFT_REQUIRED, summarize,
+  topProducts, withinLastDays, withinShift, type Summary,
+} from './insights'
 import type { Entity, Identity, LocalEvent, MirrorRow, QueuedOperation, SyncSummary } from './types'
 
 type Tab = 'home' | 'sessions' | 'orders' | 'inventory' | 'reports' | 'settings'
 type Dialog = 'session' | 'order' | 'payment' | 'expense' | 'queue' | null
+type Area = 'hall' | 'cafe'
 type ViewData = {
   rows: MirrorRow[]
   events: LocalEvent[]
@@ -67,31 +75,23 @@ function formatTime(value: string | null | undefined): string {
   }).format(parsed)
 }
 
-function isToday(value: unknown): boolean {
-  if (typeof value !== 'string') return false
-  const today = new Date()
-  const candidate = new Date(value)
-  return !Number.isNaN(candidate.getTime())
-    && candidate.getFullYear() === today.getFullYear()
-    && candidate.getMonth() === today.getMonth()
-    && candidate.getDate() === today.getDate()
+function formatClock(value: unknown): string {
+  const parsed = new Date(String(value ?? ''))
+  if (Number.isNaN(parsed.getTime())) return '—'
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(parsed)
 }
 
-function isOpenSession(row: Record<string, unknown>): boolean {
-  return row.status === 'running' || row.status === 'paused' || row.status === 'open'
-}
-
-function elapsedSeconds(row: Record<string, unknown>, now = Date.now()): number {
-  const accumulated = Math.max(0, asNumber(row.accumulated_seconds))
-  if (row.status === 'paused') return accumulated
-  const started = Date.parse(String(row.resumed_at || row.started_at || ''))
-  if (!Number.isFinite(started)) return accumulated
-  return accumulated + Math.max(0, Math.floor((now - started) / 1000))
-}
-
-function currentCharge(row: Record<string, unknown>): number {
-  if (row.booking_type === 'fixed') return asNumber(row.fixed_charge)
-  return asNumber(row.hourly_rate) * elapsedSeconds(row) / 3600
+function formatDay(value: unknown): string {
+  const parsed = new Date(String(value ?? ''))
+  if (Number.isNaN(parsed.getTime())) return '—'
+  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(parsed)
 }
 
 function elapsedLabel(seconds: number): string {
@@ -118,13 +118,14 @@ function orderTotal(data: ViewData, tabId: unknown): number {
   return tabItems(data, tabId).reduce((sum, item) => sum + asNumber(item.line_total), 0)
 }
 
-function branchLabel(identity: Identity | null): string {
-  if (!identity?.branch_id) return 'غير مربوط'
-  return identity.branch_name || identity.branch_id.slice(0, 8)
+function cafeTabs(data: ViewData): Record<string, unknown>[] {
+  return entityRows(data, 'table_tabs').filter(isOpenTab)
 }
 
-function normalizeDeviceName(row: Record<string, unknown>): string {
-  return String(row.device_name_snapshot || row.device_name || row.device_id || 'جهاز')
+function branchLabel(identity: Identity | null, location?: string): string {
+  if (!identity?.branch_id) return 'غير مربوط'
+  const place = (location ?? '').trim()
+  return place || identity.branch_name || 'WE Gaming'
 }
 
 function deviceChoices(data: ViewData): { id: string; name: string; rate: number }[] {
@@ -135,8 +136,8 @@ function deviceChoices(data: ViewData): { id: string; name: string; rate: number
     if (!choices.has(id)) {
       choices.set(id, {
         id,
-        name: normalizeDeviceName(row),
-        rate: asNumber(row.hourly_rate),
+        name: hallDeviceLabel(row),
+        rate: Number(row.hourly_rate),
       })
     }
   }
@@ -149,20 +150,12 @@ function productChoices(data: ViewData): Record<string, unknown>[] {
     .sort((left, right) => String(left.name ?? '').localeCompare(String(right.name ?? ''), 'ar'))
 }
 
-function todayTotals(data: ViewData) {
-  const sales = entityRows(data, 'sales').filter((row) => isToday(row.created_at))
-  const expenses = entityRows(data, 'cash_movements')
-    .filter((row) => row.kind === 'out' && isToday(row.created_at))
-  const sessions = entityRows(data, 'sessions')
-  const openSessions = sessions.filter(isOpenSession)
-  const orders = activeTabs(data)
-  return {
-    sessions: openSessions.length,
-    sessionsToday: sessions.filter((row) => isToday(row.started_at)).length,
-    orders: orders.length,
-    sales: sales.reduce((sum, row) => sum + asNumber(row.total), 0),
-    expenses: expenses.reduce((sum, row) => sum + asNumber(row.amount), 0),
-  }
+function movementLabel(kind: unknown): string {
+  if (kind === 'session') return 'تحصيل جلسة'
+  if (kind === 'sale') return 'مبيعات كافيه'
+  if (kind === 'out') return 'مصروف'
+  if (kind === 'in') return 'إيداع'
+  return String(kind ?? 'حركة')
 }
 
 function friendlyError(error: unknown): string {
@@ -187,6 +180,7 @@ export default function App() {
   const [data, setData] = useState<ViewData>(EMPTY_DATA)
   const [summary, setSummary] = useState<SyncSummary | null>(null)
   const [tab, setTab] = useState<Tab>('home')
+  const [area, setArea] = useState<Area>('hall')
   const [dialog, setDialog] = useState<Dialog>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -196,6 +190,7 @@ export default function App() {
   const [activationCode, setActivationCode] = useState('')
   const [fontScale, setFontScale] = useState(1)
   const [darkMode, setDarkMode] = useState(true)
+  const [branchLocation, setBranchLocation] = useState('')
   const [connectionText, setConnectionText] = useState('لم تتم المزامنة بعد')
 
   const reload = useCallback(async () => {
@@ -211,9 +206,11 @@ export default function App() {
     if (savedScale) setFontScale(savedScale)
     const savedDark = await getMeta<boolean>('dark_mode')
     if (savedDark !== null) setDarkMode(savedDark)
+    const savedLocation = await getMeta<string>('branch_location')
+    if (savedLocation !== null) setBranchLocation(String(savedLocation))
   }, [])
 
-  const performSync = useCallback(async (connectionTest = false) => {
+  const performSync = useCallback(async (connectionTest = false, fullPull = false) => {
     if (!navigator.onLine) {
       setConnectionText('غير متصل — محفوظ محليًا')
       return
@@ -222,7 +219,7 @@ export default function App() {
     setBusy(true)
     setError('')
     try {
-      const result = connectionTest ? await testConnection() : await runSync()
+      const result = connectionTest ? await testConnection() : await runSync(fullPull)
       setSummary(result)
       const failureMessage = result.error ? friendlyError(result.error) : 'تعذر إكمال المزامنة.'
       setConnectionText(result.ok
@@ -255,7 +252,7 @@ export default function App() {
           setConnectionText(storedSummary.error || (storedSummary.ok ? 'متصل' : 'لم تتم المزامنة بعد'))
         }
         await reload()
-        if (savedIdentity && navigator.onLine) void performSync()
+        if (savedIdentity && navigator.onLine) void performSync(false, true)
       } catch (loadError) {
         if (active) setError(`تعذر فتح التخزين المحلي: ${friendlyError(loadError)}`)
       } finally {
@@ -270,7 +267,7 @@ export default function App() {
   useEffect(() => {
     const onlineHandler = () => {
       setOnline(true)
-      void performSync()
+      void performSync(false, true)
     }
     const offlineHandler = () => {
       setOnline(false)
@@ -289,13 +286,80 @@ export default function App() {
   }, [performSync])
 
   useEffect(() => {
+    let hiddenAt = 0
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        return
+      }
+      if (!navigator.onLine) return
+      const away = hiddenAt ? Date.now() - hiddenAt : 0
+      hiddenAt = 0
+      // الرجوع للتطبيق بعد فترة = سحب كامل يتخطى أي فجوة، وإلا مزامنة عادية.
+      void performSync(false, away > 5 * 60_000)
+    }
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && navigator.onLine) void performSync(false, true)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pageshow', onPageShow)
+    }
+  }, [performSync])
+
+  useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'
     document.documentElement.style.setProperty('--font-scale', String(fontScale))
   }, [darkMode, fontScale])
 
-  const totals = useMemo(() => todayTotals(data), [data])
+  const day = useMemo(() => summarize(data.rows, (value) => isToday(value)), [data.rows])
+  const week = useMemo(() => summarize(data.rows, withinLastDays(7)), [data.rows])
+  const openShift = useMemo(() => openShiftOf(data.rows), [data.rows])
+  const shiftReady = openShift !== null
+  const shift = useMemo(
+    () => summarize(data.rows, withinShift(openShift)),
+    [data.rows, openShift],
+  )
   const pendingCount = summary?.pending ?? data.queued.length
   const connected = online && Boolean(summary?.ok)
+
+  function requireOpenShift(): Record<string, unknown> | null {
+    if (openShift) return openShift
+    setError(SHIFT_REQUIRED)
+    return null
+  }
+
+  async function signOutDevice() {
+    const confirmed = window.confirm(
+      'تسجيل الخروج يمسح تفعيل الجهاز وبيانات الفرع من الموبايل، ويرجّعك لشاشة كود التفعيل. متابعة؟',
+    )
+    if (!confirmed) return
+    setBusy(true)
+    setError('')
+    try {
+      if (supabase) await supabase.auth.signOut()
+    } catch {
+      // الجلسة ممكن تكون منتهية بالفعل؛ مسح الجهاز هو المهم.
+    }
+    try {
+      await clearLocalDatabase()
+    } catch (clearError) {
+      setError(`تعذر مسح بيانات الجهاز: ${friendlyError(clearError)}`)
+      setBusy(false)
+      return
+    }
+    setIdentity(null)
+    setData(EMPTY_DATA)
+    setSummary(null)
+    setConnectionText('لم تتم المزامنة بعد')
+    setActivationCode('')
+    setNotice('')
+    setError('')
+    setTab('home')
+    setBusy(false)
+  }
 
   async function submitActivation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -307,7 +371,7 @@ export default function App() {
       setActivationCode('')
       setNotice(`تم ربط الجهاز بفرع ${branchLabel(linked)}.`)
       await reload()
-      if (navigator.onLine) void performSync()
+      if (navigator.onLine) void performSync(false, true)
     } catch (activationError) {
       setError(friendlyError(activationError))
     } finally {
@@ -331,6 +395,8 @@ export default function App() {
 
   async function createSession(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const activeShift = requireOpenShift()
+    if (!activeShift) return
     const form = new FormData(event.currentTarget)
     const deviceIdText = String(form.get('device_id') ?? '').trim()
     const deviceId = Number(deviceIdText)
@@ -351,6 +417,7 @@ export default function App() {
       started_at: startedAt,
       customer_name: customer,
       device_name_snapshot: deviceName,
+      shift_id: Number(activeShift.id),
     })
     const deviceTab = deviceTabSnapshot({
       id: tabId,
@@ -371,6 +438,7 @@ export default function App() {
   }
 
   async function closeSession(session: Record<string, unknown>) {
+    if (!requireOpenShift()) return
     const now = new Date()
     const endedAt = offsetIso(now)
     const charge = Math.round(currentCharge(session) * 100) / 100
@@ -395,6 +463,7 @@ export default function App() {
 
   async function createOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!requireOpenShift()) return
     const form = new FormData(event.currentTarget)
     const tabId = String(form.get('tab_id') ?? '')
     const productIdText = String(form.get('product_id') ?? '')
@@ -444,6 +513,7 @@ export default function App() {
   }
 
   async function changeItemQuantity(item: Record<string, unknown>, delta: number) {
+    if (!requireOpenShift()) return
     const oldQuantity = asNumber(item.quantity)
     const nextQuantity = oldQuantity + delta
     if (nextQuantity < 0) return
@@ -478,6 +548,7 @@ export default function App() {
   }
 
   async function cancelOrder(tabId: unknown) {
+    if (!requireOpenShift()) return
     const items = tabItems(data, tabId)
     const changes = []
     const restoredQuantities = new Map<string, number>()
@@ -514,6 +585,7 @@ export default function App() {
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
+    if (!requireOpenShift()) return
     const form = new FormData(event.currentTarget)
     const amount = Number(form.get('amount'))
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -565,19 +637,48 @@ export default function App() {
     else setDarkMode(Boolean(value))
   }
 
+  async function saveBranchLocation(value: string) {
+    const clean = value.trim().slice(0, 60)
+    await setMeta('branch_location', clean)
+    setBranchLocation(clean)
+    setNotice(clean ? 'تم حفظ موقع الفرع.' : 'تم مسح موقع الفرع.')
+  }
+
   if (loading) {
-    return <main className="loading-screen" aria-live="polite">
-      <img src="/logo.svg" alt="" className="loading-logo" />
-      <span className="spinner" />
-      <p>جارٍ تجهيز WE Gaming…</p>
-    </main>
+    return (
+      <main className="splash-screen" aria-live="polite">
+        <div className="splash-scene">
+          <span className="splash-shape splash-square splash-square-a" aria-hidden="true" />
+          <span className="splash-shape splash-square splash-square-b" aria-hidden="true" />
+          <span className="splash-shape splash-square splash-square-c" aria-hidden="true" />
+          <span className="splash-shape splash-circle splash-circle-a" aria-hidden="true" />
+          <span className="splash-shape splash-circle splash-circle-b" aria-hidden="true" />
+          <span className="splash-shape splash-circle splash-circle-c" aria-hidden="true" />
+          <svg className="splash-shape splash-triangle splash-triangle-a" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 3 L20 12 L4 21 Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+          </svg>
+          <svg className="splash-shape splash-triangle splash-triangle-b" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 3 L20 12 L4 21 Z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+          </svg>
+          <svg className="splash-controller" viewBox="90 230 844 540" role="presentation" aria-hidden="true">
+            <path d="M 250 330 C 218 390 176 450 156 500 C 136 550 121 592 121 640 C 121 708 150 746 196 746 C 238 746 272 706 296 664 C 318 632 344 620 372 620 L 652 620 C 680 620 706 632 728 664 C 752 706 786 746 828 746 C 874 746 903 708 903 640 C 903 592 888 550 868 500 C 848 450 806 390 774 330 C 780 292 762 262 736 262 L 652 262 C 626 262 616 284 614 306 L 410 306 C 408 284 398 262 372 262 L 288 262 C 262 262 244 292 250 330 Z" />
+          </svg>
+          <span className="splash-line" aria-hidden="true"><span /><span /><span /></span>
+          <div className="splash-copy">
+            <h1 className="splash-title">WE Gaming</h1>
+            <p className="splash-subtitle" dir="rtl">نظام إدارة الكافيه والصالات</p>
+          </div>
+        </div>
+        <span className="sr-only">جارٍ تجهيز WE Gaming…</span>
+      </main>
+    )
   }
 
   if (!identity) {
     return (
       <main className="login-screen">
         <section className="login-card">
-          <img src="/logo.svg" className="brand-logo login-logo" alt="شعار WE Gaming" />
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} className="brand-logo login-logo" alt="شعار WE Gaming" />
           <p className="eyebrow">إدارة مراكز الألعاب</p>
           <h1>WE Gaming</h1>
           <p className="muted login-copy">اربط جهازك بكود الفرع للبدء. يمكنك فتح التطبيق دون إنترنت بعد الربط.</p>
@@ -609,16 +710,32 @@ export default function App() {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <div className="brand-lockup">
-          <img src="/logo.svg" className="brand-logo" alt="" />
-          <div>
-            <strong>WE Gaming</strong>
-            <span>{branchLabel(identity)}</span>
+        <div className="topbar-row">
+          <div className="brand-lockup">
+            <img src={`${import.meta.env.BASE_URL}logo.svg`} className="brand-logo" alt="" />
+            <div>
+              <strong>WE Gaming</strong>
+              <span>الفرع: {branchLabel(identity, branchLocation)}</span>
+              {openShift && (
+                <span className="brand-worker">الموظف: {shiftOwner(openShift)}</span>
+              )}
+            </div>
+          </div>
+          <div className={`connection-pill ${connected ? 'is-online' : 'is-offline'}`}>
+            <span className="status-dot" />
+            <span>{connected ? 'متصل' : 'غير متصل'}</span>
           </div>
         </div>
-        <div className={`connection-pill ${connected ? 'is-online' : 'is-offline'}`}>
-          <span className="status-dot" />
-          <span>{connected ? 'متصل' : 'غير متصل'}</span>
+        <div className={`shift-strip ${openShift ? 'is-open' : 'is-closed'}`} role="status">
+          <Users size={15} />
+          {openShift ? (
+            <span>
+              وردية <b>{shiftOwner(openShift)}</b>
+              <span className="shift-meta">فتح {formatClock(openShift.opened_at)} · محصّل {formatMoney(shift.collected)}</span>
+            </span>
+          ) : (
+            <span>لا توجد وردية مفتوحة — {SHIFT_REQUIRED} قبل أي عملية</span>
+          )}
         </div>
       </header>
 
@@ -628,43 +745,61 @@ export default function App() {
         {tab === 'home' && (
           <HomeScreen
             data={data}
-            totals={totals}
+            shift={shift}
+            openShift={openShift}
             summary={summary}
             connected={connected}
             connectionText={connectionText}
             pendingCount={pendingCount}
             busy={busy}
-            onSync={() => void performSync()}
+            onSync={() => void performSync(false, true)}
             onOpen={setDialog}
+            onArea={(next) => {
+              setArea(next)
+              setTab('sessions')
+            }}
           />
         )}
         {tab === 'sessions' && (
-          <SessionsScreen data={data} onOpen={() => setDialog('session')} onClose={(row) => void closeSession(row)} />
+          <SessionsScreen
+            data={data}
+            area={area}
+            shiftReady={shiftReady}
+            within={withinShift(openShift)}
+            onArea={setArea}
+            onOpen={() => setDialog('session')}
+            onClose={(row) => void closeSession(row)}
+          />
         )}
         {tab === 'orders' && (
           <OrdersScreen
             data={data}
+            shiftReady={shiftReady}
             onAdd={() => setDialog('order')}
             onCancel={(id) => void cancelOrder(id)}
             onChange={(item, delta) => void changeItemQuantity(item, delta)}
           />
         )}
         {tab === 'inventory' && <InventoryScreen data={data} />}
-        {tab === 'reports' && <ReportsScreen data={data} totals={totals} />}
+        {tab === 'reports' && <ReportsScreen data={data} day={day} week={week} />}
         {tab === 'settings' && (
           <SettingsScreen
             identity={identity}
+            openShift={openShift}
             summary={summary}
             pendingCount={pendingCount}
             busy={busy}
             connectionText={connectionText}
             fontScale={fontScale}
             darkMode={darkMode}
-            onSync={() => void performSync()}
+            branchLocation={branchLocation}
+            onSync={() => void performSync(false, true)}
             onTest={() => void performSync(true)}
             onFontScale={(value) => void updateDisplay('font_scale', value)}
             onDarkMode={(value) => void updateDisplay('dark_mode', value)}
+            onSaveBranchLocation={(value) => void saveBranchLocation(value)}
             onOpenQueue={() => setDialog('queue')}
+            onSignOut={() => void signOutDevice()}
           />
         )}
       </section>
@@ -681,15 +816,16 @@ export default function App() {
       {dialog && (
         <DialogShell title={dialogTitle(dialog)} onClose={() => setDialog(null)}>
           {dialog === 'session' && (
-            <SessionForm data={data} onSubmit={(event) => void createSession(event)} />
+            <SessionForm data={data} shiftReady={shiftReady} onSubmit={(event) => void createSession(event)} />
           )}
           {dialog === 'order' && (
-            <OrderForm data={data} onSubmit={(event) => void createOrder(event)} />
+            <OrderForm data={data} shiftReady={shiftReady} onSubmit={(event) => void createOrder(event)} />
           )}
           {dialog === 'payment' && (
             <FinancialForm
               mode="payment"
               data={data}
+              shiftReady={shiftReady}
               onSubmit={(event) => void saveFinancialAction('payment', event)}
             />
           )}
@@ -697,6 +833,7 @@ export default function App() {
             <FinancialForm
               mode="expense"
               data={data}
+              shiftReady={shiftReady}
               onSubmit={(event) => void saveFinancialAction('expense_add', event)}
             />
           )}
@@ -705,7 +842,7 @@ export default function App() {
               queued={data.queued}
               busy={busy}
               onRetry={(operation) => void retryOperation(operation)}
-              onSync={() => void performSync()}
+              onSync={() => void performSync(false, true)}
             />
           )}
         </DialogShell>
@@ -734,11 +871,38 @@ function PageHeading({ title, subtitle, action }: { title: string; subtitle: str
   )
 }
 
+function Segmented<T extends string>({
+  value, options, onChange,
+}: {
+  value: T
+  options: { id: T; label: string; count?: number }[]
+  onChange: (id: T) => void
+}) {
+  return (
+    <div className="segmented" role="tablist">
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          role="tab"
+          aria-selected={value === option.id}
+          className={`segment ${value === option.id ? 'is-selected' : ''}`}
+          onClick={() => onChange(option.id)}
+        >
+          {option.label}
+          {option.count !== undefined && <b>{formatNumber(option.count, 0)}</b>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function HomeScreen({
-  data, totals, summary, connected, connectionText, pendingCount, busy, onSync, onOpen,
+  data, shift, openShift, summary, connected, connectionText, pendingCount, busy, onSync, onOpen, onArea,
 }: {
   data: ViewData
-  totals: ReturnType<typeof todayTotals>
+  shift: Summary
+  openShift: Record<string, unknown> | null
   summary: SyncSummary | null
   connected: boolean
   connectionText: string
@@ -746,11 +910,17 @@ function HomeScreen({
   busy: boolean
   onSync: () => void
   onOpen: (dialog: Dialog) => void
+  onArea: (area: Area) => void
 }) {
+  const shiftReady = openShift !== null
   const lastSync = summary?.last_pull_at || summary?.last_push_at
+  const openSessions = entityRows(data, 'sessions').filter(isOpenSession)
+    .sort((left, right) => String(right.started_at ?? '').localeCompare(String(left.started_at ?? '')))
+  const openCafe = cafeTabs(data)
+    .sort((left, right) => String(right.opened_at ?? '').localeCompare(String(left.opened_at ?? '')))
   return (
     <>
-      <PageHeading title="أهلًا بيك" subtitle="ملخص شغلك اليوم" />
+      <PageHeading title="أهلًا بيك" subtitle="الصالة والكافيه والتقارير في شاشة واحدة" />
       <section className={`status-card ${connected ? 'status-card-online' : ''}`}>
         <div className="status-card-top">
           <div className="status-orb">{connected ? <Wifi size={20} /> : <WifiOff size={20} />}</div>
@@ -768,6 +938,7 @@ function HomeScreen({
             منتظر: <b>{formatNumber(pendingCount, 0)}</b>
           </button>
         </div>
+        {summary?.warning && <p className="blocked-hint">{summary.warning}</p>}
         {pendingCount > 0 && (
           <button type="button" className="outline-button full-button queue-open-button" onClick={() => onOpen('queue')}>
             عرض طابور العمليات والسبب
@@ -776,33 +947,104 @@ function HomeScreen({
       </section>
 
       <div className="section-title-row">
-        <h2>أرقام اليوم</h2>
-        <span className="date-chip">{new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' }).format(new Date())}</span>
+        <h2>الصالة والكافيه</h2>
+        <span className="date-chip">الآن</span>
       </div>
+      <div className="area-grid">
+        <button type="button" className="area-card area-hall" onClick={() => onArea('hall')}>
+          <span className="area-head">
+            <span className="area-icon"><Gamepad2 size={18} /></span>
+            <b>الصالة</b>
+          </span>
+          <strong>{formatNumber(openSessions.length, 0)} جلسة مفتوحة</strong>
+          <span className="area-sub">قيمة جلسات الوردية {formatMoney(shift.hallValue)}</span>
+          <span className="area-link">عرض التفاصيل <ChevronLeft size={14} /></span>
+        </button>
+        <button type="button" className="area-card area-cafe" onClick={() => onArea('cafe')}>
+          <span className="area-head">
+            <span className="area-icon"><Table2 size={18} /></span>
+            <b>الكافيه</b>
+          </span>
+          <strong>{formatNumber(openCafe.length, 0)} طاولة مفتوحة</strong>
+          <span className="area-sub">مبيعات الوردية {formatMoney(shift.cafeValue)}</span>
+          <span className="area-link">عرض التفاصيل <ChevronLeft size={14} /></span>
+        </button>
+      </div>
+
+      <div className="section-title-row">
+        <h2>أرقام الوردية</h2>
+        <span className="date-chip">
+          {openShift ? `فتح ${formatClock(openShift.opened_at)}` : 'بدون وردية'}
+        </span>
+      </div>
+      {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} من الكمبيوتر عشان الأرقام والعمليات تبدأ من الصفر.</p>}
       <div className="metrics-grid">
-        <MetricCard icon={<Gamepad2 />} label="جلسات مفتوحة" value={formatNumber(totals.sessions, 0)} accent="blue" />
-        <MetricCard icon={<Package />} label="طلبات مفتوحة" value={formatNumber(totals.orders, 0)} accent="cyan" />
-        <MetricCard icon={<ArrowUpRight />} label="إجمالي البيع" value={formatMoney(totals.sales)} accent="green" />
-        <MetricCard icon={<ArrowDownLeft />} label="المصروفات" value={formatMoney(totals.expenses)} accent="orange" />
-        <MetricCard icon={<CircleDollarSign />} label="الصافي" value={formatMoney(totals.sales - totals.expenses)} accent="violet" />
-        <MetricCard icon={<Clock3 />} label="جلسات اليوم" value={formatNumber(totals.sessionsToday, 0)} accent="blue" />
+        <MetricCard icon={<Gamepad2 />} label="قيمة جلسات الصالة" value={formatMoney(shift.hallValue)} accent="blue" />
+        <MetricCard icon={<Table2 />} label="مبيعات الكافيه" value={formatMoney(shift.cafeValue)} accent="cyan" />
+        <MetricCard icon={<Wallet />} label="المحصّل في الوردية" value={formatMoney(shift.collected)} accent="green" />
+        <MetricCard icon={<ArrowDownLeft />} label="مصروفات الوردية" value={formatMoney(shift.expenses)} accent="orange" />
+        <MetricCard icon={<Coins />} label="صافي الوردية" value={formatMoney(shift.net)} accent="violet" />
+        <MetricCard icon={<Timer />} label="جلسات منتهية" value={formatNumber(shift.sessionsEnded, 0)} accent="blue" />
       </div>
 
       <div className="section-title-row"><h2>إجراءات سريعة</h2></div>
       <div className="quick-actions">
-        <QuickAction icon={<Plus />} label="فتح جلسة" onClick={() => onOpen('session')} />
-        <QuickAction icon={<Package />} label="طلب جديد" onClick={() => onOpen('order')} />
-        <QuickAction icon={<CircleDollarSign />} label="تحصيل" onClick={() => onOpen('payment')} />
-        <QuickAction icon={<ArrowDownLeft />} label="مصروف" onClick={() => onOpen('expense')} />
+        <QuickAction icon={<Plus />} label="فتح جلسة" onClick={() => onOpen('session')} disabled={!shiftReady} />
+        <QuickAction icon={<Package />} label="طلب جديد" onClick={() => onOpen('order')} disabled={!shiftReady} />
+        <QuickAction icon={<CircleDollarSign />} label="تحصيل" onClick={() => onOpen('payment')} disabled={!shiftReady} />
+        <QuickAction icon={<ArrowDownLeft />} label="مصروف" onClick={() => onOpen('expense')} disabled={!shiftReady} />
       </div>
+      {openSessions.length > 0 && (
+        <section className="card recent-card">
+          <div className="card-heading"><h2>مفتوح الآن في الصالة</h2><span>{formatNumber(openSessions.length, 0)}</span></div>
+          <div className="mini-list">
+            {openSessions.slice(0, 4).map((session) => {
+              const orders = sessionTabTotal(data.rows, session.id)
+              return (
+                <button type="button" className="mini-row" key={String(session.id)} onClick={() => onArea('hall')}>
+                  <span className="mini-avatar"><Gamepad2 size={16} /></span>
+                  <span className="mini-main">
+                    <strong>{hallDeviceLabel(session)}</strong>
+                    <span>{session.status === 'paused' ? 'متوقفة مؤقتًا' : `بدأت ${formatTime(String(session.started_at ?? ''))}`}</span>
+                  </span>
+                  <span className="mini-value">
+                    <b>{formatMoney(currentCharge(session) + orders)}</b>
+                    <span><Clock3 size={12} /> {elapsedLabel(elapsedSeconds(session))}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
+      {openCafe.length > 0 && (
+        <section className="card recent-card">
+          <div className="card-heading"><h2>طاولات الكافيه المفتوحة</h2><span>{formatNumber(openCafe.length, 0)}</span></div>
+          <div className="mini-list">
+            {openCafe.slice(0, 4).map((tab) => {
+              const items = itemsOfTab(data.rows, 'table_tab_items', tab.id)
+              return (
+                <button type="button" className="mini-row" key={String(tab.id)} onClick={() => onArea('cafe')}>
+                  <span className="mini-avatar mini-avatar-cafe"><Table2 size={16} /></span>
+                  <span className="mini-main">
+                    <strong>{cafeTableLabel(tab)}</strong>
+                    <span>{formatNumber(items.length, 0)} عنصر · فتحت {formatTime(String(tab.opened_at ?? ''))}</span>
+                  </span>
+                  <span className="mini-value"><b>{formatMoney(cafeTabTotal(data.rows, tab.id))}</b><span>حساب الطاولة</span></span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
       {data.events.length > 0 && (
         <section className="card recent-card">
           <div className="card-heading"><h2>آخر الحركات</h2><span>{data.events.length}</span></div>
           {data.events.slice(0, 3).map((event) => <EventLine key={event.id} event={event} />)}
         </section>
       )}
-      <FinanceActivity data={data} kind="payment" title="تحصيلات اليوم" />
-      <FinanceActivity data={data} kind="expense_add" title="مصروفات اليوم" />
+      <FinanceActivity data={data} kind="payment" title="تحصيلات الوردية" within={withinShift(openShift)} />
+      <FinanceActivity data={data} kind="expense_add" title="مصروفات الوردية" within={withinShift(openShift)} />
     </>
   )
 }
@@ -819,77 +1061,216 @@ function MetricCard({ icon, label, value, accent }: {
   )
 }
 
-function QuickAction({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
-  return <button className="quick-action" onClick={onClick}><span>{icon}</span>{label}</button>
+function QuickAction({
+  icon, label, onClick, disabled = false,
+}: { icon: ReactNode; label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button className="quick-action" onClick={onClick} disabled={disabled} title={disabled ? SHIFT_REQUIRED : undefined}>
+      <span>{icon}</span>{label}
+    </button>
+  )
 }
 
 function SessionsScreen({
-  data, onOpen, onClose,
+  data, area, shiftReady, within, onArea, onOpen, onClose,
 }: {
   data: ViewData
+  area: Area
+  shiftReady: boolean
+  within: (value: unknown) => boolean
+  onArea: (area: Area) => void
   onOpen: () => void
   onClose: (row: Record<string, unknown>) => void
 }) {
   const sessions = entityRows(data, 'sessions').filter(isOpenSession)
     .sort((left, right) => String(right.started_at ?? '').localeCompare(String(left.started_at ?? '')))
+  const endedToday = entityRows(data, 'sessions')
+    .filter((row) => !isOpenSession(row) && within(row.ended_at))
+    .sort((left, right) => String(right.ended_at ?? '').localeCompare(String(left.ended_at ?? '')))
+  const openCafe = cafeTabs(data)
+    .sort((left, right) => String(right.opened_at ?? '').localeCompare(String(left.opened_at ?? '')))
+  const closedCafe = entityRows(data, 'table_tabs')
+    .filter((row) => row.status === 'closed' && within(row.closed_at))
+    .sort((left, right) => String(right.closed_at ?? '').localeCompare(String(left.closed_at ?? '')))
   return (
     <>
       <PageHeading
         title="الجلسات"
-        subtitle={`${formatNumber(sessions.length, 0)} جلسة مفتوحة`}
-        action={<button className="primary-button compact-button" onClick={onOpen}><Plus size={16} /> جلسة جديدة</button>}
+        subtitle={area === 'hall'
+          ? `${formatNumber(sessions.length, 0)} جلسة صالة مفتوحة`
+          : `${formatNumber(openCafe.length, 0)} طاولة كافيه مفتوحة`}
+        action={<button className="primary-button compact-button" onClick={onOpen} disabled={!shiftReady}><Plus size={16} /> جلسة جديدة</button>}
       />
-      {sessions.length === 0 ? <EmptyState title="مفيش جلسات مفتوحة" text="افتح جلسة جديدة أو اعمل مزامنة لعرض جلسات الكمبيوتر." /> : (
-        <div className="card-list">
-          {sessions.map((session) => (
-            <article className="card session-card" key={String(session.id)}>
-              <div className="item-head">
-                <div className="item-avatar"><Gamepad2 size={20} /></div>
-                <div className="item-main">
-                  <strong>{normalizeDeviceName(session)}</strong>
-                  <span>{session.customer_name ? String(session.customer_name) : 'بدون اسم عميل'}</span>
-                </div>
-                <span className={`state-tag ${session.status === 'paused' ? 'state-paused' : 'state-open'}`}>
-                  {session.status === 'paused' ? 'متوقفة مؤقتًا' : 'مفتوحة'}
-                </span>
-              </div>
-              <div className="session-details">
-                <span><Clock3 size={15} /> {elapsedLabel(elapsedSeconds(session))}</span>
-                <span>بدأت {formatTime(String(session.started_at ?? ''))}</span>
-                <strong>{formatMoney(currentCharge(session))}</strong>
-              </div>
-              <button
-                className="outline-button full-button"
-                onClick={() => {
-                  if (window.confirm(`إغلاق الجلسة بتكلفة ${formatMoney(currentCharge(session))}؟`)) onClose(session)
-                }}
-              >
-                إغلاق الجلسة
-              </button>
-            </article>
-          ))}
-        </div>
+      {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} قبل فتح أو إغلاق أي جلسة.</p>}
+      <Segmented
+        value={area}
+        onChange={onArea}
+        options={[
+          { id: 'hall', label: 'الصالة', count: sessions.length },
+          { id: 'cafe', label: 'الكافيه', count: openCafe.length },
+        ]}
+      />
+      {area === 'hall' ? (
+        <>
+          {sessions.length === 0 ? (
+            <EmptyState title="مفيش جلسات مفتوحة في الصالة" text="افتح جلسة جديدة أو اعمل مزامنة لعرض جلسات الكمبيوتر." />
+          ) : (
+            <div className="card-list">
+              {sessions.map((session) => {
+                const charge = currentCharge(session)
+                const orders = sessionTabTotal(data.rows, session.id)
+                const paid = sessionPayments(data.rows, session.id)
+                const remaining = Math.max(0, charge + orders - paid)
+                return (
+                  <article className="card session-card" key={String(session.id)}>
+                    <div className="item-head">
+                      <div className="item-avatar"><Gamepad2 size={20} /></div>
+                      <div className="item-main">
+                        <strong>{hallDeviceLabel(session)}</strong>
+                        <span>
+                          {session.customer_name ? String(session.customer_name) : 'بدون اسم عميل'}
+                          {asNumber(session.player_count, 1) > 1 ? ` · ${formatNumber(asNumber(session.player_count), 0)} لاعبين` : ''}
+                        </span>
+                      </div>
+                      <span className={`state-tag ${session.status === 'paused' ? 'state-paused' : 'state-open'}`}>
+                        {session.status === 'paused' ? 'متوقفة مؤقتًا' : 'مفتوحة'}
+                      </span>
+                    </div>
+                    <div className="session-figures">
+                      <span className="figure"><span>مدة الجلسة</span><b>{elapsedLabel(elapsedSeconds(session))}</b></span>
+                      <span className="figure"><span>حساب الوقت</span><b>{formatMoney(charge)}</b></span>
+                      <span className="figure"><span>طلبات</span><b>{formatMoney(orders)}</b></span>
+                      <span className="figure"><span>متبقي</span><b className={remaining > 0 ? 'negative' : 'positive'}>{formatMoney(remaining)}</b></span>
+                    </div>
+                    <div className="session-foot">
+                      <span>بدأت {formatTime(String(session.started_at ?? ''))}</span>
+                      {paid > 0 && <span>مدفوع {formatMoney(paid)}</span>}
+                    </div>
+                    <button
+                      className="outline-button full-button"
+                      disabled={!shiftReady}
+                      onClick={() => {
+                        if (window.confirm(`إغلاق الجلسة بتكلفة ${formatMoney(charge)}؟`)) onClose(session)
+                      }}
+                    >
+                      إغلاق الجلسة
+                    </button>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+          {endedToday.length > 0 && (
+            <section className="card report-block">
+              <div className="card-heading"><h2>انتهت في الوردية</h2><span>{formatNumber(endedToday.length, 0)}</span></div>
+              {endedToday.slice(0, 12).map((session) => {
+                const charge = asNumber(session.charge)
+                const paid = sessionPayments(data.rows, session.id)
+                return (
+                  <div className="ledger-row" key={String(session.id)}>
+                    <div className="ledger-main">
+                      <strong>{hallDeviceLabel(session)}</strong>
+                      <span>{formatTime(String(session.started_at ?? ''))} ← {formatTime(String(session.ended_at ?? ''))}</span>
+                    </div>
+                    <div className="ledger-value">
+                      <b>{formatMoney(charge)}</b>
+                      <span className={paid >= charge ? 'positive' : 'negative'}>
+                        {paid >= charge ? 'مدفوعة' : `متبقي ${formatMoney(charge - paid)}`}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </section>
+          )}
+          <p className="report-note">الأرقام من آخر مزامنة على هذا الجهاز. اضغط «مزامنة الآن» في الرئيسية لتحديثها.</p>
+        </>
+      ) : (
+        <>
+          {openCafe.length === 0 ? (
+            <EmptyState title="مفيش طاولات كافيه مفتوحة" text="الطاولات المفتوحة بتظهر بعد مزامنة فتح الطاولة من الديسكتوب." />
+          ) : (
+            <div className="card-list">
+              {openCafe.map((tab) => {
+                const items = itemsOfTab(data.rows, 'table_tab_items', tab.id)
+                return (
+                  <article className="card order-card" key={String(tab.id)}>
+                    <div className="card-heading">
+                      <div>
+                        <h2>{cafeTableLabel(tab)}</h2>
+                        <span className="muted">{formatNumber(items.length, 0)} عنصر · فتحت {formatTime(String(tab.opened_at ?? ''))}</span>
+                      </div>
+                      <span className="state-tag state-open">مفتوحة</span>
+                    </div>
+                    {items.length === 0 ? <p className="empty-inline">لا توجد طلبات على الطاولة.</p> : (
+                      <div className="order-items">
+                        {items.map((item) => (
+                          <div className="order-item" key={String(item.id)}>
+                            <div>
+                              <strong>{String(item.product_name ?? 'منتج')}</strong>
+                              <span>{formatMoney(asNumber(item.unit_price))} × {formatNumber(asNumber(item.quantity), 0)}</span>
+                            </div>
+                            <b>{formatMoney(asNumber(item.line_total))}</b>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="tab-total">
+                      <span>إجمالي حساب الطاولة</span>
+                      <strong>{formatMoney(cafeTabTotal(data.rows, tab.id))}</strong>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+          {closedCafe.length > 0 && (
+            <section className="card report-block">
+              <div className="card-heading"><h2>طاولات مقفولة في الوردية</h2><span>{formatNumber(closedCafe.length, 0)}</span></div>
+              {closedCafe.slice(0, 12).map((tab) => {
+                const sale = saleOfTab(data.rows, tab)
+                return (
+                  <div className="ledger-row" key={String(tab.id)}>
+                    <div className="ledger-main">
+                      <strong>{cafeTableLabel(tab)}</strong>
+                      <span>{sale ? String(sale.invoice_no ?? 'فاتورة') : 'بدون فاتورة'} · {formatTime(String(tab.closed_at ?? ''))}</span>
+                    </div>
+                    <div className="ledger-value">
+                      <b>{formatMoney(asNumber(sale?.total ?? cafeTabTotal(data.rows, tab.id)))}</b>
+                      <span>مقفولة</span>
+                    </div>
+                  </div>
+                )
+              })}
+            </section>
+          )}
+          <p className="report-note">فـتح وإغلاق طاولات الكافيه بيتم من برنامج الكمبيوتر؛ الموبايل بيعرض الحساب والطلبات فقط.</p>
+        </>
       )}
     </>
   )
 }
 
 function OrdersScreen({
-  data, onAdd, onCancel, onChange,
+  data, shiftReady, onAdd, onCancel, onChange,
 }: {
   data: ViewData
+  shiftReady: boolean
   onAdd: () => void
   onCancel: (id: unknown) => void
   onChange: (item: Record<string, unknown>, delta: number) => void
 }) {
   const tabs = activeTabs(data)
+  const cafe = cafeTabs(data)
   return (
     <>
       <PageHeading
         title="الطلبات"
-        subtitle={`${formatNumber(tabs.length, 0)} طلب مفتوح`}
-        action={<button className="primary-button compact-button" onClick={onAdd}><Plus size={16} /> طلب جديد</button>}
+        subtitle={`${formatNumber(tabs.length, 0)} طلب صالة · ${formatNumber(cafe.length, 0)} طاولة كافيه`}
+        action={<button className="primary-button compact-button" onClick={onAdd} disabled={!shiftReady}><Plus size={16} /> طلب جديد</button>}
       />
+      {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} قبل إضافة أو تعديل أي طلب.</p>}
+      <div className="section-title-row"><h2>طلبات الصالة</h2><span className="date-chip">قابلة للتعديل</span></div>
       {tabs.length === 0 ? <EmptyState title="مفيش طلبات مفتوحة" text="الطلبات بتظهر بعد وجود جلسة أو تاب مفتوح في المزامنة." /> : (
         <div className="card-list">
           {tabs.map((tab) => {
@@ -899,7 +1280,7 @@ function OrdersScreen({
               <article className="card order-card" key={String(tab.id)}>
                 <div className="card-heading">
                   <div>
-                    <h2>{normalizeDeviceName(tab)}</h2>
+                    <h2>{hallDeviceLabel(tab)}</h2>
                     <span className="muted">{items.length} عنصر · {formatTime(String(tab.opened_at ?? ''))}</span>
                   </div>
                   <strong className="order-total">{formatMoney(total)}</strong>
@@ -913,9 +1294,9 @@ function OrdersScreen({
                           <span>{formatMoney(asNumber(item.unit_price))} × {formatNumber(asNumber(item.quantity), 0)}</span>
                         </div>
                         <div className="quantity-controls">
-                          <button aria-label="تقليل الكمية" onClick={() => onChange(item, -1)}><Minus size={15} /></button>
+                          <button aria-label="تقليل الكمية" disabled={!shiftReady} onClick={() => onChange(item, -1)}><Minus size={15} /></button>
                           <b>{formatNumber(asNumber(item.quantity), 0)}</b>
-                          <button aria-label="زيادة الكمية" onClick={() => onChange(item, 1)}><Plus size={15} /></button>
+                          <button aria-label="زيادة الكمية" disabled={!shiftReady} onClick={() => onChange(item, 1)}><Plus size={15} /></button>
                         </div>
                       </div>
                     ))}
@@ -924,6 +1305,7 @@ function OrdersScreen({
                 {items.length > 0 && (
                   <button
                     className="text-danger-button"
+                    disabled={!shiftReady}
                     onClick={() => {
                       if (window.confirm('إلغاء كل عناصر الطلب؟')) onCancel(tab.id)
                     }}
@@ -936,6 +1318,42 @@ function OrdersScreen({
           })}
         </div>
       )}
+
+      <div className="section-title-row"><h2>طلبات الكافيه</h2><span className="date-chip">عرض فقط</span></div>
+      {cafe.length === 0 ? (
+        <EmptyState title="مفيش طاولات كافيه مفتوحة" text="طلبات الكافيه تظهر بعد فتح الطاولة من برنامج الكمبيوتر." />
+      ) : (
+        <div className="card-list">
+          {cafe.map((tab) => {
+            const items = itemsOfTab(data.rows, 'table_tab_items', tab.id)
+            return (
+              <article className="card order-card" key={String(tab.id)}>
+                <div className="card-heading">
+                  <div>
+                    <h2>{cafeTableLabel(tab)}</h2>
+                    <span className="muted">{items.length} عنصر · {formatTime(String(tab.opened_at ?? ''))}</span>
+                  </div>
+                  <strong className="order-total">{formatMoney(cafeTabTotal(data.rows, tab.id))}</strong>
+                </div>
+                {items.length === 0 ? <p className="empty-inline">لا توجد عناصر على الطاولة.</p> : (
+                  <div className="order-items">
+                    {items.map((item) => (
+                      <div className="order-item" key={String(item.id)}>
+                        <div>
+                          <strong>{String(item.product_name ?? 'منتج')}</strong>
+                          <span>{formatMoney(asNumber(item.unit_price))} × {formatNumber(asNumber(item.quantity), 0)}</span>
+                        </div>
+                        <b>{formatMoney(asNumber(item.line_total))}</b>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      )}
+      <p className="report-note">طلبات الكافيه للعرض فقط على الموبايل؛ الإضافة والتعديل من برنامج الكمبيوتر.</p>
     </>
   )
 }
@@ -994,45 +1412,119 @@ function InventoryScreen({ data }: { data: ViewData }) {
   )
 }
 
-function ReportsScreen({ data, totals }: { data: ViewData; totals: ReturnType<typeof todayTotals> }) {
-  const weekStart = Date.now() - 7 * 24 * 60 * 60 * 1000
-  const inWeek = (value: unknown) => typeof value === 'string' && Date.parse(value) >= weekStart
-  const weekSales = entityRows(data, 'sales').filter((row) => inWeek(row.created_at))
-    .reduce((sum, row) => sum + asNumber(row.total), 0)
-  const weekExpenses = entityRows(data, 'cash_movements').filter(
-    (row) => row.kind === 'out' && inWeek(row.created_at),
-  ).reduce((sum, row) => sum + asNumber(row.amount), 0)
-  const topProducts = new Map<string, number>()
-  for (const item of entityRows(data, 'device_tab_items')) {
-    const name = String(item.product_name ?? 'منتج')
-    topProducts.set(name, (topProducts.get(name) ?? 0) + asNumber(item.quantity))
-  }
-  const orderedProducts = [...topProducts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+function ReportsScreen({ data, day, week }: { data: ViewData; day: Summary; week: Summary }) {
+  const [section, setSection] = useState<'reports' | 'accounts'>('reports')
+  const orderedProducts = topProducts(data.rows)
+  const shifts = shiftLedger(data.rows)
+  const todayMovements = rowsOf(data.rows, 'cash_movements')
+    .filter((row) => isToday(row.created_at))
+    .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))
   return (
     <>
-      <PageHeading title="التقارير" subtitle="ملخص من البيانات المحفوظة على هذا الجهاز" />
-      <section className="card report-block">
-        <div className="card-heading"><h2>النهارده</h2><span className="date-chip">اليوم</span></div>
-        <ReportRow label="إجمالي البيع" value={formatMoney(totals.sales)} />
-        <ReportRow label="المصروفات" value={formatMoney(totals.expenses)} />
-        <ReportRow label="الصافي" value={formatMoney(totals.sales - totals.expenses)} strong />
-        <ReportRow label="الجلسات المفتوحة" value={formatNumber(totals.sessions, 0)} />
-        <ReportRow label="الطلبات المفتوحة" value={formatNumber(totals.orders, 0)} />
-      </section>
-      <section className="card report-block">
-        <div className="card-heading"><h2>آخر 7 أيام</h2><span className="date-chip">7 أيام</span></div>
-        <ReportRow label="إجمالي البيع" value={formatMoney(weekSales)} />
-        <ReportRow label="المصروفات" value={formatMoney(weekExpenses)} />
-        <ReportRow label="الصافي" value={formatMoney(weekSales - weekExpenses)} strong />
-        <ReportRow label="الجلسات" value={formatNumber(entityRows(data, 'sessions').filter((row) => inWeek(row.started_at)).length, 0)} />
-      </section>
-      <section className="card report-block">
-        <div className="card-heading"><h2>أكثر المنتجات</h2><Package size={18} /></div>
-        {orderedProducts.length
-          ? orderedProducts.map(([name, count]) => <ReportRow key={name} label={name} value={formatNumber(count, 0)} />)
-          : <p className="muted">لا توجد عناصر منتجات محفوظة حتى الآن.</p>}
-      </section>
-      <p className="report-note">التقرير يعرض ما وصل إلى الهاتف فقط. لا تُعرض بيانات تجريبية عند عدم وجود مزامنة.</p>
+      <PageHeading title="التقارير والحسابات" subtitle="ملخص الصالة والكافيه من آخر مزامنة" />
+      <Segmented
+        value={section}
+        onChange={setSection}
+        options={[
+          { id: 'reports', label: 'التقارير' },
+          { id: 'accounts', label: 'الحسابات' },
+        ]}
+      />
+      {section === 'reports' ? (
+        <>
+          <section className="card report-block">
+            <div className="card-heading"><h2>النهارده</h2><span className="date-chip">اليوم</span></div>
+            <div className="area-totals">
+              <span><Gamepad2 size={15} /> الصالة <b>{formatMoney(day.hallValue)}</b></span>
+              <span><Table2 size={15} /> الكافيه <b>{formatMoney(day.cafeValue)}</b></span>
+            </div>
+            <ReportRow label="إجمالي البيع" value={formatMoney(day.hallValue + day.cafeValue + day.hallSalesValue)} />
+            <ReportRow label="المحصّل فعليًا" value={formatMoney(day.collected)} />
+            <ReportRow label="المصروفات" value={formatMoney(day.expenses)} />
+            <ReportRow label="الصافي" value={formatMoney(day.net)} strong />
+            <ReportRow label="جلسات منتهية / مفتوحة" value={`${formatNumber(day.sessionsEnded, 0)} / ${formatNumber(day.sessionsOpen, 0)}`} />
+            <ReportRow label="طاولات مقفولة / مفتوحة" value={`${formatNumber(day.cafeClosed, 0)} / ${formatNumber(day.cafeOpen, 0)}`} />
+          </section>
+          <section className="card report-block">
+            <div className="card-heading"><h2>آخر 7 أيام</h2><span className="date-chip">7 أيام</span></div>
+            <div className="area-totals">
+              <span><Gamepad2 size={15} /> الصالة <b>{formatMoney(week.hallValue)}</b></span>
+              <span><Table2 size={15} /> الكافيه <b>{formatMoney(week.cafeValue)}</b></span>
+            </div>
+            <ReportRow label="إجمالي البيع" value={formatMoney(week.hallValue + week.cafeValue + week.hallSalesValue)} />
+            <ReportRow label="المحصّل فعليًا" value={formatMoney(week.collected)} />
+            <ReportRow label="المصروفات" value={formatMoney(week.expenses)} />
+            <ReportRow label="الصافي" value={formatMoney(week.net)} strong />
+            <ReportRow label="جلسات منتهية" value={formatNumber(week.sessionsEnded, 0)} />
+            <ReportRow label="فواتير الكافيه" value={formatNumber(week.salesCount, 0)} />
+          </section>
+          <section className="card report-block">
+            <div className="card-heading"><h2>أكثر المنتجات</h2><Package size={18} /></div>
+            {orderedProducts.length
+              ? orderedProducts.map(([name, count]) => <ReportRow key={name} label={name} value={formatNumber(count, 0)} />)
+              : <p className="muted">لا توجد عناصر منتجات محفوظة حتى الآن.</p>}
+          </section>
+          <p className="report-note">قيمة الصالة = مجموع تكلفة الجلسات المنتهية، والكافيه = إجمالي فواتير الطاولات. التقرير يعرض ما وصل إلى الهاتف فقط.</p>
+        </>
+      ) : (
+        <>
+          <section className="card report-block">
+            <div className="card-heading"><div className="settings-title"><Calculator size={18} /><h2>خزنة اليوم</h2></div><span className="date-chip">اليوم</span></div>
+            <ReportRow label="محصّل جلسات الصالة" value={formatMoney(day.hallCollected)} />
+            <ReportRow label="فواتير الكافيه المدفوعة" value={formatMoney(day.cafeCollected)} />
+            <ReportRow label="إجمالي المحصّل" value={formatMoney(day.collected)} strong />
+            <ReportRow label="المصروفات" value={formatMoney(day.expenses)} />
+            <ReportRow label="صافي الخزنة" value={formatMoney(day.net)} strong />
+          </section>
+          <section className="card report-block">
+            <div className="card-heading"><h2>الورديات وتقفيل الأيام</h2><Users size={18} /></div>
+            {shifts.length === 0 ? <p className="muted">لا توجد ورديات في المزامنة بعد.</p> : shifts.slice(0, 20).map((entry) => (
+              <div className="shift-card" key={entry.id}>
+                <div className="shift-head">
+                  <div>
+                    <strong>وردية {entry.owner}</strong>
+                    <span className="muted">{formatDay(entry.opened_at)}</span>
+                  </div>
+                  <span className={`state-tag ${entry.status === 'open' ? 'state-open' : 'state-paused'}`}>
+                    {entry.status === 'open' ? 'مفتوحة' : 'مقفولة'}
+                  </span>
+                </div>
+                <div className="shift-figures">
+                  <span><span>فتح</span><b>{formatClock(entry.opened_at)}</b></span>
+                  <span><span>قفل</span><b>{entry.closed_at ? formatClock(entry.closed_at) : '—'}</b></span>
+                  <span><span>المحصّل</span><b className="positive">{formatMoney(entry.collected)}</b></span>
+                  <span><span>المصروف</span><b className="negative">{formatMoney(entry.expenses)}</b></span>
+                </div>
+                {entry.openSessions > 0 && (
+                  <span className="state-tag state-open">{formatNumber(entry.openSessions, 0)} جلسة مفتوحة</span>
+                )}
+              </div>
+            ))}
+            <p className="report-note">كل وردية بتاريخها ووقت فتحها وقفلها والمحصّل فيها. الفتح والقفل يتمان من برنامج الكمبيوتر.</p>
+          </section>
+          <section className="card report-block">
+            <div className="card-heading"><h2>حركة الخزنة اليوم</h2><ReceiptText size={18} /></div>
+            {todayMovements.length === 0 ? <p className="muted">لا توجد حركات اليوم.</p> : todayMovements.slice(0, 20).map((row) => {
+              const outflow = row.kind === 'out'
+              return (
+                <div className="ledger-row" key={String(row.id)}>
+                  <div className="ledger-main">
+                    <strong>{movementLabel(row.kind)}</strong>
+                    <span>{String(row.reason || 'بدون بيان')}{row.shift_id ? ` · وردية ${row.shift_id}` : ''}</span>
+                    <span>{formatTime(String(row.created_at ?? ''))}</span>
+                  </div>
+                  <div className="ledger-value">
+                    <b className={outflow ? 'negative' : 'positive'}>
+                      {outflow ? '−' : '+'}{formatMoney(asNumber(row.amount))}
+                    </b>
+                  </div>
+                </div>
+              )
+            })}
+          </section>
+          <p className="report-note">الأرقام بتُحسب من حركات الخزنة والفواتير المتزامنة حتى آخر pull على هذا الجهاز.</p>
+        </>
+      )}
     </>
   )
 }
@@ -1042,30 +1534,73 @@ function ReportRow({ label, value, strong = false }: { label: string; value: str
 }
 
 function SettingsScreen({
-  identity, summary, pendingCount, busy, connectionText, fontScale, darkMode,
-  onSync, onTest, onFontScale, onDarkMode, onOpenQueue,
+  identity, openShift, summary, pendingCount, busy, connectionText, fontScale, darkMode,
+  branchLocation, onSync, onTest, onFontScale, onDarkMode, onSaveBranchLocation, onOpenQueue, onSignOut,
 }: {
   identity: Identity
+  openShift: Record<string, unknown> | null
   summary: SyncSummary | null
   pendingCount: number
   busy: boolean
   connectionText: string
   fontScale: number
   darkMode: boolean
+  branchLocation: string
   onSync: () => void
   onTest: () => void
   onFontScale: (value: number) => void
   onDarkMode: (value: boolean) => void
+  onSaveBranchLocation: (value: string) => void
   onOpenQueue: () => void
+  onSignOut: () => void
 }) {
+  const [locationDraft, setLocationDraft] = useState(branchLocation)
   return (
     <>
-      <PageHeading title="الإعدادات" subtitle="الحساب والمزامنة والعرض" />
+      <PageHeading title="الإعدادات" subtitle="الحساب والوردية والمزامنة والعرض" />
+      <section className="card settings-section">
+        <div className="settings-title"><Users size={19} /><h2>الوردية</h2></div>
+        {openShift ? (
+          <>
+            <SettingsRow label="صاحب الوردية" value={shiftOwner(openShift)} />
+            <SettingsRow label="وقت الفتح" value={`${formatDay(openShift.opened_at)} · ${formatClock(openShift.opened_at)}`} />
+            <SettingsRow label="الحالة" value="مفتوحة" />
+          </>
+        ) : (
+          <p className="blocked-hint">{SHIFT_REQUIRED} من برنامج الكمبيوتر. مفيش عمليات مسموحة على الموبايل قبل كده.</p>
+        )}
+      </section>
       <section className="card settings-section">
         <div className="settings-title"><ShieldCheck size={19} /><h2>الحساب</h2></div>
-        <SettingsRow label="الفرع" value={branchLabel(identity)} />
+        <SettingsRow label="الفرع" value={branchLabel(identity, branchLocation)} />
         <SettingsRow label="الدور" value={normalizeRole(identity.role)} />
         <SettingsRow label="رقم الجهاز" value={identity.device_id} dir="ltr" />
+        <div className="stack-form">
+          <label htmlFor="branch-location">موقع الفرع</label>
+          <input
+            id="branch-location"
+            value={locationDraft}
+            maxLength={60}
+            placeholder="مثال: سوهاج - فرع الجمهورية"
+            onChange={(event) => setLocationDraft(event.target.value)}
+          />
+          <button
+            type="button"
+            className="outline-button full-button"
+            onClick={() => onSaveBranchLocation(locationDraft)}
+            disabled={busy}
+          >
+            حفظ الموقع
+          </button>
+          <p className="form-note">الموقع اللي بتحدده من برنامج الكمبيوتر بيظهر هنا تلقائيًا بعد المزامنة. التعديل من هنا محلي على التليفون لحد ما الكمبيوتر يبعت موقع جديد.</p>
+        </div>
+      </section>
+      <section className="card settings-section">
+        <div className="settings-title"><LogOut size={19} /><h2>تسجيل الخروج</h2></div>
+        <p className="form-note">لو معاك أكتر من كود تفعيل، سجّل الخروج وهترجع لشاشة الكود عشان تدخل بكود تاني. الخروج بيمسح الجلسة والتفعيل المحلي وبيانات الفرع من الموبايل.</p>
+        <button className="danger-button full-button" onClick={onSignOut} disabled={busy}>
+          <LogOut size={17} /> تسجيل الخروج
+        </button>
       </section>
       <section className="card settings-section">
         <div className="settings-title"><RefreshCw size={19} /><h2>المزامنة</h2></div>
@@ -1074,6 +1609,7 @@ function SettingsScreen({
         <SettingsRow label="آخر pull" value={`${formatTime(summary?.last_pull_at)} · ${formatNumber(summary?.pulled ?? 0, 0)} عملية`} />
         <SettingsRow label="المنتظر" value={formatNumber(pendingCount, 0)} />
         {summary?.warning && <p className="blocked-hint">{summary.warning}</p>}
+        <p className="form-note">أول ما تفتح الصفحة أو ترجع للتطبيق، بيتسحب كل الجديد من السحابة تلقائيًا — مش محتاج تمسح بيانات الموقع.</p>
         <div className="button-pair">
           <button className="primary-button full-button" onClick={onSync} disabled={busy}>
             <RefreshCw size={17} className={busy ? 'spin' : ''} /> مزامنة الآن
@@ -1100,7 +1636,7 @@ function SettingsScreen({
       </section>
       <section className="card settings-section">
         <div className="settings-title"><Bell size={19} /><h2>عن التطبيق</h2></div>
-        <SettingsRow label="الإصدار" value="2.5.4 beta" />
+        <SettingsRow label="الإصدار" value="2.5.7 beta" />
         <SettingsRow label="المطوّر" value="Hossam Eldenary" />
       </section>
     </>
@@ -1118,10 +1654,13 @@ function SettingsRow({
   )
 }
 
-function SessionForm({ data, onSubmit }: { data: ViewData; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+function SessionForm({
+  data, shiftReady, onSubmit,
+}: { data: ViewData; shiftReady: boolean; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const knownDevices = deviceChoices(data)
   return (
     <form className="stack-form" onSubmit={onSubmit}>
+      {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} قبل فتح جلسة.</p>}
       {knownDevices.length > 0 && (
         <label className="field-label">أجهزة ظهرت في المزامنة</label>
       )}
@@ -1137,22 +1676,25 @@ function SessionForm({ data, onSubmit }: { data: ViewData; onSubmit: (event: For
       <label htmlFor="customer-name">اسم العميل <span className="muted">(اختياري)</span></label>
       <input id="customer-name" name="customer_name" />
       <p className="form-note">لا تُنشأ قائمة أجهزة جديدة على السحابة؛ أدخل رقم الجهاز كما هو في الديسكتوب.</p>
-      <button className="primary-button full-button" type="submit"><Check size={18} /> فتح الجلسة</button>
+      <button className="primary-button full-button" type="submit" disabled={!shiftReady}><Check size={18} /> فتح الجلسة</button>
     </form>
   )
 }
 
-function OrderForm({ data, onSubmit }: { data: ViewData; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+function OrderForm({
+  data, shiftReady, onSubmit,
+}: { data: ViewData; shiftReady: boolean; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const tabs = activeTabs(data)
   const products = productChoices(data)
   const [selectedProduct, setSelectedProduct] = useState('')
   const product = products.find((item) => String(item.id) === selectedProduct)
   return (
     <form className="stack-form" onSubmit={onSubmit}>
+      {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} قبل إضافة طلب.</p>}
       <label htmlFor="order-tab">الجلسة / التاب</label>
       <select id="order-tab" name="tab_id" required defaultValue="">
         <option value="" disabled>اختر جلسة مفتوحة</option>
-        {tabs.map((tab) => <option key={String(tab.id)} value={String(tab.id)}>{normalizeDeviceName(tab)}</option>)}
+        {tabs.map((tab) => <option key={String(tab.id)} value={String(tab.id)}>{hallDeviceLabel(tab)}</option>)}
       </select>
       <label htmlFor="order-product">المنتج</label>
       <select
@@ -1178,16 +1720,17 @@ function OrderForm({ data, onSubmit }: { data: ViewData; onSubmit: (event: FormE
       <input id="product-quantity" name="quantity" type="number" min="1" step="1" defaultValue="1" required />
       {tabs.length === 0 && <p className="inline-error">لا يوجد تاب مفتوح. افتح جلسة أولًا أو زامن جلسة الكمبيوتر.</p>}
       <p className="form-note">الإجمالي يُحسب من سعر الوحدة × الكمية، ويتحدث عند تعديل الكمية.</p>
-      <button className="primary-button full-button" type="submit" disabled={tabs.length === 0}><Plus size={18} /> إضافة الطلب</button>
+      <button className="primary-button full-button" type="submit" disabled={!shiftReady || tabs.length === 0}><Plus size={18} /> إضافة الطلب</button>
     </form>
   )
 }
 
 function FinancialForm({
-  mode, data, onSubmit,
+  mode, data, shiftReady, onSubmit,
 }: {
   mode: 'payment' | 'expense'
   data: ViewData
+  shiftReady: boolean
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }) {
   const sessions = entityRows(data, 'sessions').filter(isOpenSession)
@@ -1196,6 +1739,7 @@ function FinancialForm({
   const [paymentMethod, setPaymentMethod] = useState('نقدي')
   return (
     <form className="stack-form" onSubmit={onSubmit}>
+      {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} قبل تسجيل التحصيل أو المصروف.</p>}
       {mode === 'payment' && <>
         <input type="hidden" name="target_type" value={targetType} />
         <label htmlFor="payment-target-type">التحصيل على</label>
@@ -1207,7 +1751,7 @@ function FinancialForm({
         <select id="payment-target" name="target_id" required defaultValue="">
           <option value="" disabled>اختر</option>
           {(targetType === 'session' ? sessions : orders).map((row) => (
-            <option key={String(row.id)} value={String(row.id)}>{normalizeDeviceName(row)}</option>
+            <option key={String(row.id)} value={String(row.id)}>{hallDeviceLabel(row)}</option>
           ))}
         </select>
         <label htmlFor="payment-method">طريقة الدفع</label>
@@ -1227,7 +1771,7 @@ function FinancialForm({
           ? 'التحصيل يُسجَّل دفعة على الجلسة ويُرسل للسحابة ثم للديسكتوب عند توفر الاتصال.'
           : 'المصروف يُرسل عند توفر shift_id وuser_id من وردية ظهرت في المزامنة؛ وإلا يظهر في الطابور بسببه.'}
       </p>
-      <button className="primary-button full-button" type="submit"><Check size={18} /> حفظ كعملية منتظرة</button>
+      <button className="primary-button full-button" type="submit" disabled={!shiftReady}><Check size={18} /> حفظ كعملية منتظرة</button>
     </form>
   )
 }
@@ -1339,19 +1883,19 @@ function EventLine({ event }: { event: LocalEvent }) {
 }
 
 function FinanceActivity({
-  data, kind, title,
-}: { data: ViewData; kind: 'payment' | 'expense_add'; title: string }) {
-  const localEvents = data.events.filter((event) => event.kind === kind && isToday(event.created_at))
+  data, kind, title, within = isToday,
+}: { data: ViewData; kind: 'payment' | 'expense_add'; title: string; within?: (value: unknown) => boolean }) {
+  const localEvents = data.events.filter((event) => event.kind === kind && within(event.created_at))
   const remoteRows = kind === 'payment'
     ? [
-      ...entityRows(data, 'session_deposits').filter((row) => isToday(row.created_at))
+      ...entityRows(data, 'session_deposits').filter((row) => within(row.created_at))
         .map((row) => ({ id: `deposit:${row.id}`, label: 'دفعة جلسة', amount: asNumber(row.amount), created_at: String(row.created_at ?? '') })),
-      ...entityRows(data, 'cash_movements').filter((row) => row.kind !== 'out' && isToday(row.created_at))
+      ...entityRows(data, 'cash_movements').filter((row) => row.kind !== 'out' && within(row.created_at))
         .map((row) => ({ id: `movement:${row.id}`, label: String(row.reason || 'تحصيل'), amount: asNumber(row.amount), created_at: String(row.created_at ?? '') })),
-      ...entityRows(data, 'sales').filter((row) => isToday(row.created_at))
+      ...entityRows(data, 'sales').filter((row) => within(row.created_at))
         .map((row) => ({ id: `sale:${row.id}`, label: 'فاتورة', amount: asNumber(row.paid_amount), created_at: String(row.created_at ?? '') })),
     ]
-    : entityRows(data, 'cash_movements').filter((row) => row.kind === 'out' && isToday(row.created_at))
+    : entityRows(data, 'cash_movements').filter((row) => row.kind === 'out' && within(row.created_at))
       .map((row) => ({ id: `expense:${row.id}`, label: String(row.reason || 'مصروف'), amount: asNumber(row.amount), created_at: String(row.created_at ?? '') }))
   const hasEntries = localEvents.length > 0 || remoteRows.length > 0
   return (

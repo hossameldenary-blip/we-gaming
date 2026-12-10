@@ -99,7 +99,7 @@ export async function activateDevice(code: string): Promise<Identity> {
     p_code: normalizedCode,
     p_fingerprint: fingerprint,
     p_label: 'Android',
-    p_app_version: '2.5.4-beta',
+    p_app_version: '2.5.7-beta',
   }
   let response = await directRpc('activate_device', params)
   if (errorStatus(response.error) === 401) {
@@ -159,7 +159,7 @@ export async function callRpc<T = unknown>(
           p_code: code,
           p_fingerprint: await getMeta<string>('device_fingerprint') ?? newId(),
           p_label: 'Android',
-          p_app_version: '2.5.4-beta',
+          p_app_version: '2.5.7-beta',
         })
         if (!activation.error) {
           const currentIdentity = await getMeta<Identity>('identity')
@@ -171,7 +171,7 @@ export async function callRpc<T = unknown>(
             p_code: code,
             p_fingerprint: await getMeta<string>('device_fingerprint') ?? newId(),
             p_label: 'Android',
-            p_app_version: '2.5.4-beta',
+            p_app_version: '2.5.7-beta',
           })
           if (!secondActivation.error) response = await directRpc(name, args)
           else throw secondActivation.error

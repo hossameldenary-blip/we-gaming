@@ -164,7 +164,7 @@ class IdentityAndLinkTests(SyncDbMixin, unittest.TestCase):
 
         self.assertEqual(seen.get("p_code"), "GOOD-CODE")
         self.assertEqual(seen.get("p_label"), "Desktop")
-        self.assertEqual(seen.get("p_app_version"), "2.5.5 beta")
+        self.assertEqual(seen.get("p_app_version"), sync_client.APP_VERSION)
         self.assertTrue(seen.get("p_fingerprint"))
         self.assertEqual(client.meta("device_fingerprint"), seen["p_fingerprint"])
 

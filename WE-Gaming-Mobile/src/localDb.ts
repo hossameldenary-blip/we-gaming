@@ -12,6 +12,7 @@ const EVENTS = 'events'
 type MetaEntry = { key: string; value: unknown }
 
 let opening: Promise<IDBDatabase> | null = null
+let connection: IDBDatabase | null = null
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -49,7 +50,15 @@ export function openLocalDatabase(): Promise<IDBDatabase> {
         store.createIndex('by_created_at', 'created_at')
       }
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      connection = request.result
+      connection.onversionchange = () => {
+        connection?.close()
+        connection = null
+        opening = null
+      }
+      resolve(request.result)
+    }
     request.onerror = () => {
       opening = null
       reject(request.error ?? new Error('Could not open local storage'))
@@ -207,12 +216,24 @@ export async function applyPulledOperations(
   const database = await openLocalDatabase()
   const transaction = database.transaction([MIRROR, META], 'readwrite')
   const mirror = transaction.objectStore(MIRROR)
+  const meta = transaction.objectStore(META)
 
   for (const operation of operations) {
     for (const change of operation.changes) {
       if (!change.entity || !change.entity_id) {
         transaction.abort()
         throw new Error(`عملية ${operation.op_id} تحتوي صفًا بلا entity أو entity_id`)
+      }
+      if (change.entity === 'branch_settings') {
+        const location = String(change.snapshot.location ?? '').trim().slice(0, 60)
+        const seqRequest = meta.get('branch_location_seq')
+        seqRequest.onsuccess = () => {
+          const stored = Number((seqRequest.result as MetaEntry | undefined)?.value ?? 0)
+          if (operation.seq <= stored) return
+          meta.put({ key: 'branch_location', value: location } satisfies MetaEntry)
+          meta.put({ key: 'branch_location_seq', value: operation.seq } satisfies MetaEntry)
+        }
+        continue
       }
       const key = mirrorKey(change.entity, change.entity_id)
       const request = mirror.get(key)
@@ -256,4 +277,23 @@ export async function countPendingOperations(): Promise<number> {
 
 export function rowId(row: Record<string, unknown>): string {
   return String(row.id ?? '')
+}
+
+/** تسجيل الخروج: يقفل الاتصال ويمسح قاعدة الهاتف بالكامل (بيانات الفرع والتفعيل). */
+export async function clearLocalDatabase(): Promise<void> {
+  if (connection) {
+    try {
+      connection.close()
+    } catch {
+      // اتصال مقفول بالفعل.
+    }
+    connection = null
+  }
+  opening = null
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(DATABASE_NAME)
+    request.onsuccess = () => resolve()
+    request.onerror = () => reject(request.error ?? new Error('تعذر مسح بيانات الجهاز'))
+    request.onblocked = () => reject(new Error('في تبويب آخر فاتح التطبيق؛ اقفله ثم أعد المحاولة.'))
+  })
 }

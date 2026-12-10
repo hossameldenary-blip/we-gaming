@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  applyPulledOperations, enqueueOperation, getLocalEvents, getMirrorRows, getQueuedOperations,
+  applyPulledOperations, enqueueOperation, getLocalEvents, getMeta, getMirrorRows,
+  getQueuedOperations,
 } from '../src/localDb.ts'
 import {
   assignCloudSequence, createOperation, isSequenceConflict, offsetIso, pushableOperations, rowChange,
@@ -10,6 +11,41 @@ import {
 import {
   deviceTabItemSnapshot, deviceTabSnapshot, productQuantitySnapshot, sessionSnapshot,
 } from '../src/snapshotFactory.ts'
+import { SUPPORTED_ENTITIES, isSupportedEntity } from '../src/entities.ts'
+import { openShiftOf } from '../src/insights.ts'
+
+test('accepts the cafe tables that the desktop already journals', () => {
+  assert.equal(isSupportedEntity('table_tabs'), true)
+  assert.equal(isSupportedEntity('table_tab_items'), true)
+  assert.equal(isSupportedEntity('shifts'), true)
+  assert.equal(isSupportedEntity('devices'), false)
+  assert.equal(SUPPORTED_ENTITIES.size, 10)
+})
+
+test('stores pulled cafe tab operations in the mirror', async () => {
+  await applyPulledOperations([{
+    op_id: 'remote-cafe-tab',
+    seq: 40,
+    kind: 'cafe_tab_open',
+    payload: {},
+    status: 'applied',
+    created_at: '2026-12-10T20:07:48+02:00',
+    changes: [{
+      position: 0,
+      entity: 'table_tabs',
+      entity_id: '3',
+      action: 'insert',
+      snapshot: {
+        id: 3, table_id: 1, opened_at: '2026-12-10T20:07:48',
+        closed_at: null, status: 'open', sale_id: null,
+      },
+    }],
+  }], 'branch-cafe', 40)
+
+  const rows = await getMirrorRows('table_tabs')
+  assert.equal(rows.find((row) => row.entity_id === '3')?.seq, 40)
+  assert.equal(rows.find((row) => row.entity_id === '3')?.row.table_id, 1)
+})
 
 test('creates an operation with an offset timestamp and a complete row-change envelope', () => {
   const operation = createOperation('session_open', { device_id: 7 }, [
@@ -130,4 +166,58 @@ test('saves mirror and outbox atomically, and pull updates mirror without adding
   assert.equal(rows.find((row) => row.entity_id === '101')?.seq, 12)
   assert.equal((await getQueuedOperations()).some((operation) => operation.op_id === localOperation.op_id), true)
   assert.equal((await getLocalEvents()).length, 1)
+})
+
+test('stores the exact desktop shift operation and opens the shift', async () => {
+  await applyPulledOperations([{
+    op_id: '6fa9a84e-ebc0-4559-891d-ae99cf89aedc',
+    seq: 265,
+    kind: 'shift_open',
+    payload: { shift: 3, cashbox: null },
+    status: 'applied',
+    created_at: '2026-12-10T21:58:07+00:00',
+    changes: [{
+      position: 0,
+      entity: 'shifts',
+      entity_id: '3',
+      action: 'insert',
+      snapshot: {
+        id: 3, status: 'open', user_id: 1, username: 'hossam', closed_at: null,
+        opened_at: '2026-12-10T23:58:06', cashbox_id: 1, difference: null,
+        actual_cash: null, display_name: 'EL_7ooOs', opening_cash: 0.0,
+        expected_cash: 0.0, handover_note: '', difference_note: '',
+      },
+    }],
+  }], 'branch-shift', 265)
+
+  const rows = await getMirrorRows()
+  assert.equal(rows.find((row) => row.entity_id === '3')?.seq, 265)
+  assert.equal(openShiftOf(rows)?.display_name, 'EL_7ooOs')
+})
+
+test('applies the cloud branch location and ignores older updates', async () => {
+  const operation = (seq, location) => ({
+    op_id: `remote-branch-settings-${seq}`,
+    seq,
+    kind: 'branch_location',
+    payload: {},
+    status: 'applied',
+    created_at: '2026-12-10T21:00:00+02:00',
+    changes: [{
+      position: 0,
+      entity: 'branch_settings',
+      entity_id: 'branch-settings',
+      action: 'update',
+      snapshot: { id: 'branch-settings', location },
+    }],
+  })
+
+  await applyPulledOperations([operation(51, 'سوهاج - فرع الجمهورية')], 'branch-settings', 51)
+  assert.equal(await getMeta('branch_location'), 'سوهاج - فرع الجمهورية')
+
+  await applyPulledOperations([operation(50, 'موقع قديم')], 'branch-settings', 50)
+  assert.equal(await getMeta('branch_location'), 'سوهاج - فرع الجمهورية')
+
+  await applyPulledOperations([operation(52, 'سوهاج - فرع الشرق')], 'branch-settings', 52)
+  assert.equal(await getMeta('branch_location'), 'سوهاج - فرع الشرق')
 })

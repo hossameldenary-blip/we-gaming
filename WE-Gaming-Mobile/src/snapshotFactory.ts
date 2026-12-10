@@ -6,6 +6,7 @@ export function sessionSnapshot(
     hourly_rate: number
     started_at: string
     customer_name: string
+    shift_id?: number | null
   },
 ): Record<string, unknown> {
   return {
@@ -19,7 +20,7 @@ export function sessionSnapshot(
     status: 'running',
     charge: 0,
     included_in_sale_id: null,
-    shift_id: null,
+    shift_id: values.shift_id ?? null,
     collected: 0,
     booking_type: 'hourly',
     duration_seconds: null,

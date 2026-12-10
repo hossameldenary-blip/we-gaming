@@ -1,4 +1,5 @@
 import { createOperation, offsetIso, rowChange, temporaryId } from './operationFactory'
+import { openShiftOf, SHIFT_REQUIRED } from './insights'
 import type { Identity, MirrorRow, OperationKind, QueuedOperation, RowChange } from './types'
 
 type FinancialKind = Extract<OperationKind, 'payment' | 'expense_add'>
@@ -25,16 +26,10 @@ export function resolveFinancialContext(
   rows: MirrorRow[],
   identity: Identity | null,
 ): FinancialContext {
-  const sessions = entityRows(rows, 'sessions')
-  const openShift = newestFirst(
-    sessions.filter((row) => positiveInt(row.shift_id)
-      && (row.status === 'running' || row.status === 'paused' || row.status === 'open')),
-    'started_at',
-  )[0]
-  const shiftFromSessions = openShift
-    ?? newestFirst(sessions.filter((row) => positiveInt(row.shift_id)), 'started_at')[0]
+  const openShift = openShiftOf(rows)
+  // لو وصلت أي وردية في المزامنة، المفتوحة بس هي الصالحة؛ الوردية القديمة لا تُستخدم.
+  const shiftsKnown = rows.some((item) => item.entity === 'shifts')
   const movements = newestFirst(entityRows(rows, 'cash_movements'), 'created_at')
-  const shiftFromMovements = movements.find((row) => positiveInt(row.shift_id))
   const userFromMovements = movements.find((row) => positiveInt(row.user_id))
   const userFromDeposits = newestFirst(
     entityRows(rows, 'session_deposits').filter((row) => positiveInt(row.user_id)),
@@ -42,10 +37,10 @@ export function resolveFinancialContext(
   )[0]
 
   return {
-    shiftId: positiveInt(identity?.shift_id)
-      ?? positiveInt(shiftFromSessions?.shift_id)
-      ?? positiveInt(shiftFromMovements?.shift_id),
-    userId: positiveInt(identity?.user_id)
+    shiftId: positiveInt(openShift?.id)
+      ?? (shiftsKnown ? null : positiveInt(identity?.shift_id)),
+    userId: positiveInt(openShift?.user_id)
+      ?? positiveInt(identity?.user_id)
       ?? positiveInt(userFromMovements?.user_id)
       ?? positiveInt(userFromDeposits?.user_id),
   }
@@ -73,6 +68,14 @@ function buildPayment(
   const targetType = String(payload.target_type ?? 'session')
   const targetId = String(payload.target_id ?? '')
   const amount = Number(payload.amount)
+  const context = resolveFinancialContext(rows, identity)
+  if (context.shiftId === null) {
+    return {
+      changes: [],
+      ready: false,
+      reason: `${SHIFT_REQUIRED} قبل تسجيل التحصيل.`,
+    }
+  }
   const session = sessionForPayment(rows, targetType, targetId)
   if (!session) {
     return {
@@ -88,7 +91,7 @@ function buildPayment(
     customer_name: String(session.customer_name ?? ''),
     amount,
     created_at: offsetIso(),
-    user_id: positiveInt(identity?.user_id),
+    user_id: context.userId ?? positiveInt(identity?.user_id),
   }, 'insert')
   return { changes: [change], ready: true }
 }
@@ -99,10 +102,14 @@ function buildExpense(
   identity: Identity | null,
 ): { changes: RowChange[]; ready: boolean; reason?: string } {
   const context = resolveFinancialContext(rows, identity)
-  const missing = [
-    context.shiftId === null ? 'shift_id' : '',
-    context.userId === null ? 'user_id' : '',
-  ].filter(Boolean)
+  if (context.shiftId === null) {
+    return {
+      changes: [],
+      ready: false,
+      reason: `${SHIFT_REQUIRED} قبل تسجيل المصروف.`,
+    }
+  }
+  const missing = [context.userId === null ? 'user_id' : ''].filter(Boolean)
   if (missing.length) {
     return {
       changes: [],

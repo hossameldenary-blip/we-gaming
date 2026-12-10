@@ -62,6 +62,17 @@ class SyncPanel(QWidget):
         self.detail_label.setWordWrap(True)
         inner.addWidget(self.detail_label)
 
+        location_row = QHBoxLayout()
+        location_row.addWidget(QLabel("موقع الفرع", box))
+        self.location_edit = QLineEdit(box)
+        self.location_edit.setPlaceholderText("مثال: سوهاج - فرع الجمهورية")
+        self.location_edit.setMaxLength(60)
+        location_row.addWidget(self.location_edit, 1)
+        self.location_button = QPushButton("حفظ الموقع", box)
+        self.location_button.clicked.connect(self.on_save_location)
+        location_row.addWidget(self.location_button)
+        inner.addLayout(location_row)
+
         self.error_label = QLabel("", box)
         self.error_label.setWordWrap(True)
         self.error_label.setStyleSheet("color: #b42318;")
@@ -136,6 +147,7 @@ class SyncPanel(QWidget):
 
     def _fill_fields(self):
         config = self.client.config
+        self.location_edit.setText(str(config.get("branch_location") or ""))
         code = str(config.get("activation_code") or "")
         if not sync_client.is_placeholder(code):
             self.code_edit.setText(code)
@@ -156,7 +168,8 @@ class SyncPanel(QWidget):
             f"الحالة: {state}" + ("" if online else " — اكتب كود الربط")
         )
         branch_id = str(status.get("branch_id") or "")
-        branch = str(status.get("branch_name") or branch_id[:8] or "—")
+        location = str(self.client.config.get("branch_location") or "").strip()
+        branch = location or str(status.get("branch_name") or branch_id[:8] or "—")
         self.detail_label.setText(
             f"الفرع: {branch}    |    آخر مزامنة: "
             f"{status.get('last_ok_at') or status.get('last_pull_at') or 'لسه'}    "
@@ -245,7 +258,8 @@ class SyncPanel(QWidget):
         if result.get("ok"):
             status = self.client.status()
             branch_id = str(status.get("branch_id") or "")
-            branch = str(status.get("branch_name") or branch_id[:8] or "—")
+            location = str(self.client.config.get("branch_location") or "").strip()
+            branch = location or str(status.get("branch_name") or branch_id[:8] or "—")
             self.result_label.setText(
                 "الاتصال بالسحابة تمام"
                 f"    |    الفرع: {branch}"
@@ -258,6 +272,27 @@ class SyncPanel(QWidget):
             self.result_label.setText(
                 f"فشل اختبار الاتصال: {result.get('error', 'خطأ غير محدد')}"
             )
+
+    def on_save_location(self):
+        location = self.location_edit.text().strip()[:60]
+        try:
+            from hossgaming import branchloc
+
+            branchloc.publish_location(self.db, self.client, location)
+        except sync_client.SyncError as exc:
+            self.result_label.setText(str(exc))
+            return
+        except Exception as exc:  # noqa: BLE001 — الحفظ المحلي مش يوقف الشاشة
+            sync_client.log_debug(self.db, "saving branch location failed", exc)
+            self.result_label.setText(
+                f"تعذر حفظ موقع الفرع: {type(exc).__name__}: {exc}"
+            )
+            return
+        self.result_label.setText(
+            "تم حفظ موقع الفرع وسيتبعت للسحابة."
+            if location else "تم مسح موقع الفرع."
+        )
+        self.refresh()
 
     def on_save_advanced(self):
         config = dict(self.client.config)

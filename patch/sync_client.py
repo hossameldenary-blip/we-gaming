@@ -69,7 +69,7 @@ def _load_oplog():
     return None
 
 CONFIG_FILENAME = "sync_config.json"
-APP_VERSION = "2.5.5 beta"
+APP_VERSION = "2.5.7 beta"
 # The project URL and publishable key live only in the external config file
 # (data/sync_config.json next to the database), never inside the program.
 DEFAULT_PROJECT_URL = ""
@@ -84,6 +84,7 @@ DEFAULT_CONFIG = {
     "publishable_key": DEFAULT_PUBLISHABLE_KEY,
     "activation_code": "",
     "device_label": "",
+    "branch_location": "",
     "interval_seconds": 120,
     "timeout_seconds": 10,
     "batch_size": 100,
@@ -343,6 +344,7 @@ class SyncClient:
         self.config = config or load_config(db)
         self._transport = transport or http_transport
         self._stop = threading.Event()
+        self._wake_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._signup_failed_with_token = False
@@ -1083,6 +1085,13 @@ class SyncClient:
 
     # ---------------- المزامنة التلقائية ----------------
 
+    def request_sync(self) -> None:
+        """يطلب محاولة مزامنة فورية. آمن من أي ثريد لأنه بيتكلم مع الـ worker."""
+        if self._thread and self._thread.is_alive():
+            self._wake_event.set()
+            return
+        self.start()
+
     def start(self, interval: int | None = None) -> None:
         if self._thread and self._thread.is_alive():
             return
@@ -1114,8 +1123,8 @@ class SyncClient:
                     return
                 while not self._stop.is_set():
                     worker_client.run_once()
-                    if self._stop.wait(max(seconds, 15)):
-                        return
+                    self._wake_event.wait(max(seconds, 15))
+                    self._wake_event.clear()
             finally:
                 worker_db.close()
 
@@ -1124,6 +1133,7 @@ class SyncClient:
 
     def stop(self) -> None:
         self._stop.set()
+        self._wake_event.set()
         thread = self._thread
         if thread and thread.is_alive():
             thread.join(timeout=2)

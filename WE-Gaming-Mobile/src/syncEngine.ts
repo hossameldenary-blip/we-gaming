@@ -4,6 +4,7 @@ import {
   setOperationError,
 } from './localDb'
 import { assignCloudSequence, isSequenceConflict, pushableOperations } from './operationFactory'
+import { isSupportedEntity } from './entities'
 import { callRpc, cloudBaseUrl, explainCloudError, requestSession, supabase } from './supabase'
 import type { CloudOperation, Identity, SyncSummary } from './types'
 
@@ -111,11 +112,6 @@ async function pushReadyOperations(identity: Identity): Promise<number> {
   return acceptedCount
 }
 
-const SUPPORTED_ENTITIES = new Set([
-  'sessions', 'sales', 'device_tabs', 'device_tab_items', 'session_deposits',
-  'products', 'cash_movements',
-])
-
 function parseChanges(value: unknown): {
   changes: CloudOperation['changes']
   skippedEntities: string[]
@@ -142,7 +138,8 @@ function parseChanges(value: unknown): {
     if (!entity || !entityId || !['insert', 'update', 'delete'].includes(action)) {
       throw new Error(`change رقم ${index + 1} ناقص البيانات.`)
     }
-    if (!SUPPORTED_ENTITIES.has(entity)) {
+    // إعدادات الفرع مش صف جدول: بتتطبق على meta المحلي في localDb.
+    if (entity !== 'branch_settings' && !isSupportedEntity(entity)) {
       skippedEntities.push(entity)
       return []
     }
@@ -160,58 +157,69 @@ function parseChanges(value: unknown): {
   return { changes, skippedEntities }
 }
 
-async function pullOperations(identity: Identity): Promise<number> {
+const PULL_PAGE = 200
+
+async function pullOperations(identity: Identity, full = false): Promise<number> {
   const cursorKey = `pull_seq:${identity.branch_id}`
   const savedCursor = Number(await getMeta<number>(cursorKey) ?? 0)
-  const rows = await callRpc<unknown>('pull_operations', {
-    p_after_seq: savedCursor,
-    p_branch_id: identity.branch_id,
-    p_limit: 200,
-  })
-  if (!Array.isArray(rows)) throw new Error('رد pull_operations ليس قائمة.')
-
-  const operations: CloudOperation[] = []
   const skippedEntities = new Set<string>()
-  let previousSeq = savedCursor
-  for (const raw of rows) {
-    if (typeof raw !== 'object' || raw === null) throw new Error('رد المزامنة يحتوي عملية غير صالحة.')
-    const row = raw as Record<string, unknown>
-    const opId = String(row.op_id ?? '')
-    const seq = Number(row.seq)
-    const branch = String(row.branch ?? row.branch_id ?? '')
-    if (!opId || !Number.isInteger(seq) || seq <= previousSeq || branch !== identity.branch_id) {
-      throw new Error('رد المزامنة يحتوي op_id أو seq أو فرعًا غير صالح.')
-    }
-    previousSeq = seq
-    const parsedChanges = parseChanges(row.changes)
-    parsedChanges.skippedEntities.forEach((entity) => skippedEntities.add(entity))
-    operations.push({
-      op_id: opId,
-      seq,
-      kind: String(row.kind ?? 'unknown') as CloudOperation['kind'],
-      payload: typeof row.payload === 'object' && row.payload !== null
-        ? row.payload as Record<string, unknown> : {},
-      status: 'applied',
-      created_at: String(row.created_at ?? ''),
-      changes: parsedChanges.changes,
+  let cursor = full ? 0 : savedCursor
+  let received = 0
+
+  for (;;) {
+    const rows = await callRpc<unknown>('pull_operations', {
+      p_after_seq: cursor,
+      p_branch_id: identity.branch_id,
+      p_limit: PULL_PAGE,
     })
+    if (!Array.isArray(rows)) throw new Error('رد pull_operations ليس قائمة.')
+    if (!rows.length) break
+
+    const operations: CloudOperation[] = []
+    let previousSeq = cursor
+    for (const raw of rows) {
+      if (typeof raw !== 'object' || raw === null) throw new Error('رد المزامنة يحتوي عملية غير صالحة.')
+      const row = raw as Record<string, unknown>
+      const opId = String(row.op_id ?? '')
+      const seq = Number(row.seq)
+      const branch = String(row.branch ?? row.branch_id ?? '')
+      if (!opId || !Number.isInteger(seq) || seq <= previousSeq || branch !== identity.branch_id) {
+        throw new Error('رد المزامنة يحتوي op_id أو seq أو فرعًا غير صالح.')
+      }
+      previousSeq = seq
+      const parsedChanges = parseChanges(row.changes)
+      parsedChanges.skippedEntities.forEach((entity) => skippedEntities.add(entity))
+      operations.push({
+        op_id: opId,
+        seq,
+        kind: String(row.kind ?? 'unknown') as CloudOperation['kind'],
+        payload: typeof row.payload === 'object' && row.payload !== null
+          ? row.payload as Record<string, unknown> : {},
+        status: 'applied',
+        created_at: String(row.created_at ?? ''),
+        changes: parsedChanges.changes,
+      })
+    }
+    await applyPulledOperations(operations, identity.branch_id, previousSeq)
+    received += operations.length
+    cursor = previousSeq
+    if (rows.length < PULL_PAGE) break
   }
+
   await setMeta('last_pull_warning', skippedEntities.size
     ? `تم تجاهل جداول غير مدعومة: ${[...skippedEntities].join(', ')}`
     : '')
-  if (operations.length) {
-    await applyPulledOperations(operations, identity.branch_id, previousSeq)
-  } else {
+  if (!received) {
     await saveSyncMetrics({
-      [`${cursorKey}`]: savedCursor,
+      [`${cursorKey}`]: cursor,
       last_pull_at: new Date().toISOString(),
       last_pull_received: 0,
     })
   }
-  return operations.length
+  return received
 }
 
-async function runSyncNow(): Promise<SyncSummary> {
+async function runSyncNow(fullPull = false): Promise<SyncSummary> {
   const identity = await getIdentity()
   if (!identity?.tenant_id || !identity.branch_id) {
     throw new Error('الجهاز غير مربوط بفرع.')
@@ -229,7 +237,7 @@ async function runSyncNow(): Promise<SyncSummary> {
     errorTextValue = explainCloudError(error)
   }
   try {
-    pulled = await pullOperations(identity)
+    pulled = await pullOperations(identity, fullPull)
   } catch (error) {
     errorTextValue = [errorTextValue, explainCloudError(error)].filter(Boolean).join(' | ')
   }
@@ -257,16 +265,16 @@ async function runSyncNow(): Promise<SyncSummary> {
   return summary
 }
 
-export function runSync(): Promise<SyncSummary> {
+export function runSync(fullPull = false): Promise<SyncSummary> {
   if (syncInProgress) return syncInProgress
-  syncInProgress = runSyncNow().finally(() => {
+  syncInProgress = runSyncNow(fullPull).finally(() => {
     syncInProgress = null
   })
   return syncInProgress
 }
 
 export async function testConnection(): Promise<SyncSummary> {
-  return runSync()
+  return runSync(true)
 }
 
 export async function readSyncSummary(): Promise<SyncSummary | null> {

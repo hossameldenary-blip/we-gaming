@@ -183,6 +183,21 @@ def _install_addons() -> None:
                 pass
     except Exception:
         pass
+    # Shift discipline sits on top of every earlier layer: no open shift means
+    # no session/order/payment/close, and every operation carries its shift_id.
+    try:
+        from . import shiftops
+
+        shiftops.install()
+    except Exception:
+        pass
+    # موقع الفرع فوقهم كلهم: بيسأل عند الفتح وبيبعت القيمة مع المزامنة.
+    try:
+        from . import branchloc
+
+        branchloc.install()
+    except Exception:
+        pass
 
 
 def _saved_theme_mode(db) -> str:

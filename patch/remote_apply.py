@@ -544,6 +544,55 @@ def _attribute_insert(
     return attribution
 
 
+_BRANCH_SETTINGS_ENTITY = "branch_settings"
+
+
+def _apply_branch_settings(
+    connection: sqlite3.Connection, change: Mapping, seq: int
+) -> dict:
+    """إعداد مشترك زي موقع الفرع: بيتحفظ في sync_meta مش في جدول بيانات."""
+    raw_values = change.get("snapshot")
+    if not isinstance(raw_values, Mapping):
+        raw_values = change.get("payload")
+    if not isinstance(raw_values, Mapping):
+        raw_values = {}
+    location = str(raw_values.get("location") or "").strip()[:60]
+    entity_id = str(change.get("entity_id") or raw_values.get("id") or "")
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS sync_meta (key TEXT PRIMARY KEY, value TEXT)"
+    )
+    row = connection.execute(
+        "SELECT value FROM sync_meta WHERE key = 'branch_location_seq'"
+    ).fetchone()
+    try:
+        stored = int(row[0] or 0) if row else 0
+    except (TypeError, ValueError):
+        stored = 0
+    if stored >= seq:
+        return {
+            "status": "no_changes",
+            "entity": _BRANCH_SETTINGS_ENTITY,
+            "entity_id": entity_id,
+            "reason": "newer branch location already applied",
+        }
+    connection.execute(
+        "INSERT INTO sync_meta(key, value) VALUES('branch_location', ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (location,),
+    )
+    connection.execute(
+        "INSERT INTO sync_meta(key, value) VALUES('branch_location_seq', ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (str(int(seq)),),
+    )
+    return {
+        "status": "applied",
+        "entity": _BRANCH_SETTINGS_ENTITY,
+        "entity_id": entity_id,
+        "location": location,
+    }
+
+
 def _apply_change(
     connection: sqlite3.Connection,
     change: Mapping,
@@ -555,6 +604,9 @@ def _apply_change(
     requested_entity = change.get("entity")
     if not isinstance(requested_entity, str) or not requested_entity:
         raise RemoteApplyError("change is missing a valid entity name")
+
+    if requested_entity.casefold() == _BRANCH_SETTINGS_ENTITY:
+        return _apply_branch_settings(connection, change, seq)
 
     table = _table_name(connection, requested_entity)
     if table is None:
