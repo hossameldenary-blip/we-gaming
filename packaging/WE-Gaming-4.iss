@@ -46,7 +46,7 @@ SetupIconFile=..\WE-Gaming\_internal\hossgaming\assets\icons\we-gaming.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern dark includetitlebar
+WizardStyle=modern dark
 WizardSizePercent=130
 WizardBackColor=#1E1E1E
 WizardImageFile=images\wizard-sidebar.bmp
@@ -100,7 +100,6 @@ var
   CardAccents: array[0..2] of TPanel;
   CardTitles: array[0..2] of TNewStaticText;
   CardDescs: array[0..2] of TNewStaticText;
-  ContinueBtn: TNewButton;
   SelectedChoice: Integer;
   ComponentsRequested: Boolean;
   InstalledBefore: Boolean;
@@ -189,20 +188,6 @@ begin
     WizardForm.Close
   else
     MsgBox('Could not start the uninstaller.', mbError, MB_OK);
-end;
-
-procedure ContinueClick(Sender: TObject);
-begin
-  if SelectedChoice = 2 then
-  begin
-    if MsgBox('Uninstall WE Gaming and remove the program files from this PC?'#13#10 +
-              'The shop database and its backups are kept.',
-              mbConfirmation, MB_YESNO) = IDYES then
-      DoUninstall;
-    Exit;
-  end;
-  ComponentsRequested := (SelectedChoice = 1);
-  WizardForm.NextButton.OnClick(WizardForm.NextButton);
 end;
 
 procedure IntroKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -414,21 +399,6 @@ begin
       'Choose shortcuts and optional components.');
   end;
 
-  ContinueBtn := TNewButton.Create(IntroPage);
-  with ContinueBtn do
-  begin
-    Parent := IntroPage.Surface;
-    Left := ScaleX(178);
-    Top := CardTop + 3 * (CardHeight + Gap) + ScaleY(4);
-    Width := ScaleX(170);
-    Height := ScaleY(30);
-    Caption := 'Continue';
-    Default := True;
-    OnClick := @ContinueClick;
-  end;
-  if not InstalledBefore then
-    ContinueBtn.Top := CardTop + 2 * (CardHeight + Gap) + ScaleY(4);
-
   SelectChoice(0);
 end;
 
@@ -449,7 +419,6 @@ begin
   OnIntroPage := (CurPageID = IntroPage.ID);
   if OnIntroPage then
   begin
-    WizardForm.NextButton.Visible := False;
     WizardForm.BackButton.Visible := False;
     WizardForm.PageNameLabel.Visible := False;
     WizardForm.PageDescriptionLabel.Visible := False;
@@ -476,7 +445,15 @@ begin
   Result := True;
   if (not WizardSilent) and (CurPageID = IntroPage.ID) then
   begin
-    WizardForm.NextButton.Visible := True;
-    WizardForm.BackButton.Visible := True;
+    if SelectedChoice = 2 then
+    begin
+      Result := False;
+      if MsgBox('Uninstall WE Gaming and remove the program files from this PC?'#13#10 +
+                'The shop database and its backups are kept.',
+                mbConfirmation, MB_YESNO) = IDYES then
+        DoUninstall;
+      Exit;
+    end;
+    ComponentsRequested := (SelectedChoice = 1);
   end;
 end;
