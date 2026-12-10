@@ -186,15 +186,15 @@ class IdentityAndLinkTests(SyncDbMixin, unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertFalse(any("/auth/v1/signup" in url for url in calls))
 
-    def test_empty_config_uses_real_defaults(self):
+    def test_missing_config_is_not_configured(self):
+        # The project URL/key live only in data/sync_config.json (shipped by the
+        # installer) — a missing file must never fall back to a built-in project.
         config = sync_client.load_config(
             self.db, path=os.path.join(self.folder.name, "missing.json")
         )
-        self.assertEqual(config["project_url"], sync_client.DEFAULT_PROJECT_URL)
-        self.assertEqual(
-            config["publishable_key"], sync_client.DEFAULT_PUBLISHABLE_KEY
-        )
-        self.assertTrue(
+        self.assertEqual(config["project_url"], "")
+        self.assertEqual(config["publishable_key"], "")
+        self.assertFalse(
             sync_client.SyncClient(
                 self.db, config=config, transport=lambda *a: (200, {})
             ).configured
@@ -210,8 +210,28 @@ class IdentityAndLinkTests(SyncDbMixin, unittest.TestCase):
                 handle,
             )
         loaded = sync_client.load_config(self.db, path=placeholder_path)
-        self.assertEqual(loaded["project_url"], sync_client.DEFAULT_PROJECT_URL)
-        self.assertEqual(loaded["publishable_key"], sync_client.DEFAULT_PUBLISHABLE_KEY)
+        self.assertEqual(loaded["project_url"], "")
+        self.assertEqual(loaded["publishable_key"], "")
+
+    def test_external_config_file_drives_the_client(self):
+        path = os.path.join(self.folder.name, "sync_config.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "enabled": True,
+                    "project_url": "https://external.supabase.co",
+                    "publishable_key": "sb_publishable_external",
+                    "activation_code": "EXT-CODE",
+                },
+                handle,
+            )
+        config = sync_client.load_config(self.db, path=path)
+        client = sync_client.SyncClient(
+            self.db, config=config, transport=lambda *a: (200, {})
+        )
+        self.assertTrue(client.configured)
+        self.assertEqual(client.config["project_url"], "https://external.supabase.co")
+        self.assertEqual(client.config["publishable_key"], "sb_publishable_external")
 
     def test_failed_network_keeps_cursor(self):
         self._link(

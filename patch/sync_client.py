@@ -70,8 +70,10 @@ def _load_oplog():
 
 CONFIG_FILENAME = "sync_config.json"
 APP_VERSION = "2.5.5 beta"
-DEFAULT_PROJECT_URL = "https://shjvfotzhlyunwmaaqav.supabase.co"
-DEFAULT_PUBLISHABLE_KEY = "sb_publishable_Uvb39tc16ni_2OZofQx1qg_f0cHgNuw"
+# The project URL and publishable key live only in the external config file
+# (data/sync_config.json next to the database), never inside the program.
+DEFAULT_PROJECT_URL = ""
+DEFAULT_PUBLISHABLE_KEY = ""
 PLACEHOLDER_URL = "https://YOUR-PROJECT-REF.supabase.co"
 PLACEHOLDER_KEY = "sb_publishable_REPLACE_ME"
 PLACEHOLDER_CODE = "ضع-كود-التفعيل-هنا"
@@ -286,9 +288,9 @@ def save_config(config: dict, db=None, path: str | None = None) -> str:
         )
 
     if is_placeholder(merged.get("project_url")):
-        merged["project_url"] = DEFAULT_PROJECT_URL
+        merged["project_url"] = ""
     if is_placeholder(merged.get("publishable_key")):
-        merged["publishable_key"] = DEFAULT_PUBLISHABLE_KEY
+        merged["publishable_key"] = ""
     if is_placeholder(merged.get("activation_code")):
         merged["activation_code"] = ""
 
