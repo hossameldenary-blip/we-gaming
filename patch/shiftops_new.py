@@ -427,6 +427,32 @@ def backfill(db) -> int:
     return count
 
 
+def backfill_sessions(db) -> int:
+    """يسجل الجلسات المفتوحة/الموقوفة اللي اتفتحت قبل ما السجل يغطيها."""
+    try:
+        rows = db._conn.execute(
+            "SELECT id FROM sessions WHERE status <> 'ended' ORDER BY id"
+        ).fetchall()
+    except Exception:
+        return 0
+    count = 0
+    for row in rows:
+        session_id = _int(row["id"])
+        if session_id is None or _has_journal(db, "sessions", session_id):
+            continue
+        try:
+            snapshot = _session_snapshot(db, session_id)
+            if snapshot:
+                _record(db, "session_open", "sessions", session_id, "insert",
+                        snapshot, {"backfill": True})
+                count += 1
+        except Exception as exc:  # noqa: BLE001 — الجلسة نفسها مش تتأثر
+            _log(db, "backfill open session failed", exc)
+    if count:
+        _wake_sync(db)
+    return count
+
+
 def _is_open(db, shift_id: int) -> bool:
     try:
         row = db._conn.execute(
@@ -599,6 +625,7 @@ def _install_main_window() -> None:
                 _log(getattr(self, "db", None), "late page patch failed", exc)
             try:
                 backfill(self.db)
+                backfill_sessions(self.db)
                 if callable(getattr(self, "update_top_chip", None)):
                     self.update_top_chip()
                 ui21 = sys.modules.get("hossgaming.ui21")
@@ -812,6 +839,7 @@ def install() -> None:
             original_initialize(self)
             try:
                 backfill(self)
+                backfill_sessions(self)
             except Exception as exc:  # noqa: BLE001
                 _log(self, "initialize backfill failed", exc)
 

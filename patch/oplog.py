@@ -498,7 +498,21 @@ def record_change(db, kind: str, entity: str, entity_id, action: str,
             pass
         fail(db, op, f"{type(exc).__name__}: {exc}")
         raise
-    return finish(db, op)
+    result = finish(db, op)
+    _wake_sync(db)
+    return result
+
+
+def _wake_sync(db) -> None:
+    """أي عملية جديدة تتبعت للسحابة فورًا بدل انتظار دورة الـ 120 ثانية."""
+    try:
+        from . import sync_client
+
+        client = sync_client.active_client_for(db)
+        if client is not None:
+            client.request_sync()
+    except Exception:  # noqa: BLE001 — المزامنة مش تتوقف بسبب الإشعار
+        pass
 
 
 # --------------------------------------------------------------------------- #

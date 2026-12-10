@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowDownLeft, Bell, Boxes, Calculator, Check, ChevronLeft, CircleDollarSign,
   Clock3, Coins, Gamepad2, Home, LogOut, Minus, Package, Plus, ReceiptText, RefreshCw,
@@ -192,6 +192,7 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(true)
   const [branchLocation, setBranchLocation] = useState('')
   const [connectionText, setConnectionText] = useState('لم تتم المزامنة بعد')
+  const syncInFlight = useRef(false)
 
   const reload = useCallback(async () => {
     const [rows, events, queued, syncSummary] = await Promise.all([
@@ -215,10 +216,12 @@ export default function App() {
       setConnectionText('غير متصل — محفوظ محليًا')
       return
     }
-    if (!(await getIdentity())) return
+    if (syncInFlight.current) return
+    syncInFlight.current = true
     setBusy(true)
     setError('')
     try {
+      if (!(await getIdentity())) return
       const result = connectionTest ? await testConnection() : await runSync(fullPull)
       setSummary(result)
       const failureMessage = result.error ? friendlyError(result.error) : 'تعذر إكمال المزامنة.'
@@ -234,6 +237,7 @@ export default function App() {
       if (/لا يوجد اتصال/.test(message)) setError('')
       else setError(message)
     } finally {
+      syncInFlight.current = false
       setBusy(false)
       await reload()
     }
@@ -275,9 +279,10 @@ export default function App() {
     }
     window.addEventListener('online', onlineHandler)
     window.addEventListener('offline', offlineHandler)
+    // 8 ثواني عشان جلسة جديدة من الكمبيوتر تظهر على التليفون في أقل من 10.
     const timer = window.setInterval(() => {
-      if (navigator.onLine) void performSync()
-    }, 30_000)
+      if (navigator.onLine && document.visibilityState === 'visible') void performSync()
+    }, 8_000)
     return () => {
       window.removeEventListener('online', onlineHandler)
       window.removeEventListener('offline', offlineHandler)
