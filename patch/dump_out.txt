@@ -1,0 +1,6 @@
+orig: size=2457064 cookie@2456976 archive_start=367616 archive_len=2089448 toc_offset=2088864 toc_len=496
+  bytes@394972: b'PYZ\x00R\x0e\r\n\x00\x1f^\x8f\x00\x00\x00\x00'
+  end-of-archive check: True
+patched: size=2483364 cookie@2483276 archive_start=0 archive_len=2483364 toc_offset=2482780 toc_len=496
+  bytes@27356: b'\x02\x00H\x8b\xcb\x85\xc0y/H\x8b\x87\xa8\x00\x00\x00'
+  end-of-archive check: True

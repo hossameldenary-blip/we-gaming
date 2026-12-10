@@ -1,0 +1,3 @@
+D:\WeGaming 4\WE-Gaming\data\hossgaming.db | devices 7 | sales 2 | users ['awny', 'emp', 'habiba', 'hossam', 'kk', 'owner']
+D:\WE-Gaming-Setup\database\hossgaming.db | devices 7 | sales 2 | users ['awny', 'emp', 'habiba', 'hossam', 'kk', 'owner']
+guid 1c3f69f7-be83-40c9-8310-962625a5c1a6

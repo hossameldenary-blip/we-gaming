@@ -1,0 +1,35 @@
+app modules: 17
+   hossgaming
+   hossgaming.auth
+   hossgaming.db
+   hossgaming.login
+   hossgaming.main_window
+   hossgaming.pages
+   hossgaming.pages.cafe
+   hossgaming.pages.cashbox
+   hossgaming.pages.inventory
+   hossgaming.pages.products
+   hossgaming.pages.reports
+   hossgaming.pages.sessions
+   hossgaming.pages.settings
+   hossgaming.printing
+   hossgaming.sounds
+   hossgaming.theme
+   hossgaming.widgets
+
+hossgaming.db: open
+hossgaming.login: QDialog, setModal
+hossgaming.main_window: QMainWindow
+hossgaming.pages.cafe: QDialog, QDialogButtonBox, exec
+hossgaming.pages.cashbox: QDialog, QDialogButtonBox, exec
+hossgaming.pages.products: QDialog, QDialogButtonBox, exec
+hossgaming.pages.sessions: QDialog, QDialogButtonBox, exec, open
+hossgaming.pages.settings: QDialog, QDialogButtonBox, QFileDialog, exec, open
+hossgaming.printing: exec
+hossgaming.theme: QMessageBox
+
+--- monkeypatch feasibility (PySide6) ---
+QDialog.__init__ patchable: yes
+QMainWindow.__init__ patchable: yes
+QMessageBox.__init__ patchable: yes
+subclass super().__init__ goes through patched QDialog.__init__: ['hit']

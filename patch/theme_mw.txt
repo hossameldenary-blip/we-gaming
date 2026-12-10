@@ -1,0 +1,16 @@
+=== hossgaming.theme public callables
+  apply_theme(app: PySide6.QtWidgets.QApplication, mode: str = 'dark') -> None
+  ask_confirm(parent: PySide6.QtWidgets.QWidget, message: str, title: str = 'تأكيد') -> bool
+  load_arabic_font() -> str
+  show_error(parent: PySide6.QtWidgets.QWidget, message: str, title: str = 'خطأ') -> None
+  show_info(parent: PySide6.QtWidgets.QWidget, message: str, title: str = 'تم') -> None
+  APP-level names: ['FONT_FILE', 'STYLESHEET', 'LIGHT_COLOR_REPLACEMENTS', 'LIGHT_STYLESHEET']
+
+=== hossgaming.main_window
+module names: ['annotations', 'datetime', 'PySide6.QtCore', 'Qt', 'QTimer', 'Signal', 'PySide6.QtGui', 'QIcon', 'QPixmap', 'PySide6.QtWidgets', 'QApplication', 'QFrame', 'QHBoxLayout', 'QLabel', 'QMainWindow', 'QComboBox', 'QPushButton', 'QStackedWidget', 'QVBoxLayout', 'QWidget', '', 'APP_NAME', 'APP_TITLE', 'auth', 'UserContext', 'db', 'Database', 'pages.cashbox', 'CashboxPage', 'pages.cafe', 'CafePage', 'pages.products', 'ProductsPage', 'pages.reports', 'ReportsPage', 'pages.sessions', 'SessionsPage', 'pages.settings', 'SettingsPage', 'sounds']
+top-level code objects: ['MainWindow']
+  MainWindow.__init__-ish names: ['resizeEvent', '_apply_responsive_layout']
+  consts(str): ['MainWindow']
+  __init__ varnames: ('self', 'db', 'user', 'sound_manager', 'app', 'root', 'layout', 'sidebar', 'side_layout', 'brand', 'brand_layout', 'logo')
+  __init__ names: ['super', 'db', 'user', 'QApplication', 'instance', 'RuntimeError', 'UiSoundManager', 'sounds', 'setWindowTitle', 'APP_TITLE', 'setWindowIcon', 'windowIcon', 'resize', 'setMinimumSize', 'sidebar', 'QWidget', 'QHBoxLayout', 'setContentsMargins', 'setSpacing', 'QFrame', 'setObjectName', 'setFixedWidth', 'QVBoxLayout', 'QLabel', 'brand_logo', 'setFixedSize', 'setAlignment', 'Qt', 'AlignCenter', 'APP_NAME', 'brand_subtitle', 'addWidget', 'addLayout', 'addSpacing', 'QStackedWidget', 'stack', 'SessionsPage', 'sessions', 'CafePage', 'cafe', 'ProductsPage', 'products', 'CashboxPage', 'cashbox', 'ReportsPage', 'reports', 'SettingsPage', 'settings', 'page_ids_by_index', 'page_labels_by_index', 'nav_buttons', 'can_open_page', 'NavButton', 'clicked', 'connect', 'append', 'addStretch', 'setWordWrap', 'setFixedHeight', 'top_title']
+  __init__ consts: ['A QApplication must exist before creating MainWindow.', 1280, 800, 320, 520, 'Sidebar', 'BrandMark', 'WE', 'BrandLogo', 'BrandTitle', 'Developed by Hoss', 'BrandSubtitle', 'ContentPane', 'devices', 'الأجهزة', 'store', 'الكافيه والصالة', 'cafe', 'المخزون والمنتجات', 'cashbox', 'الخزنة', 'reports', 'التقارير', 'settings', 'الإعدادات', 'يعمل بدون إنترنت\nالبيانات محفوظة محلياً', 'SidebarNote', 'TopBar', 'TopBarTitle', 'ClockLabel', 'TopChip', 'مالك', 'موظف', ' (', ')', 'تسجيل الخروج', 'LogoutButton', 'kind', 'danger', 'تسجيل الخروج والعودة لشاشة الدخول']

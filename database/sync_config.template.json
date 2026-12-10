@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "project_url": "https://shjvfotzhlyunwmaaqav.supabase.co",
+  "publishable_key": "sb_publishable_Uvb39tc16ni_2OZofQx1qg_f0cHgNuw",
+  "activation_code": "",
+  "device_label": "",
+  "interval_seconds": 120,
+  "timeout_seconds": 10,
+  "batch_size": 100
+}

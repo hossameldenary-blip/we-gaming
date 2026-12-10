@@ -1,0 +1,6 @@
+base archive_start=367616 entries=11 pyvers=315
+login: 12 -> 66 consts, injected login+glass+sync+cloud+remote+sessiontime+orders+roomui+userdelete+layout+printfix+premium+inventory_devices+categories+units+stock+fresh+skin, PYZ 183 modules
+data_dir now: ('getattr', 'sys', 'Path', 'executable', 'resolve', 'parent', '__file__') ('frozen', 'data')
+wrote D:\WeGaming 4\patch\WE-Gaming-standalone.exe 2760534 bytes (base 2457064 )
+sha256 base 7cc04dbf51c77d60 new cb0223e665407e3a
+bundled ctypes runtime into D:\WeGaming 4\WE-Gaming\_internal

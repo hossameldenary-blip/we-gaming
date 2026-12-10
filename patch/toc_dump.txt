@@ -1,0 +1,13 @@
+'struct'                                     typecode=m compress=1 offset=0 len=233 uncomp=292
+'pyimod01_archive'                           typecode=m compress=1 offset=233 len=2933 uncomp=5095
+'pyimod02_importers'                         typecode=m compress=1 offset=3166 len=13804 uncomp=32489
+'pyimod03_ctypes'                            typecode=m compress=1 offset=16970 len=2883 uncomp=6678
+'pyimod04_pywin32'                           typecode=m compress=1 offset=19853 len=936 uncomp=1695
+'pyiboot01_bootstrap'                        typecode=s compress=1 offset=20789 len=1167 uncomp=2061
+'pyi_rth_inspect'                            typecode=s compress=1 offset=21956 len=1533 uncomp=2927
+'pyi_rth_pyside6'                            typecode=s compress=1 offset=23489 len=1042 uncomp=2147
+'main'                                       typecode=s compress=1 offset=24531 len=2825 uncomp=5242
+   co_filename 'main.py' firstlineno 1 flags 16777216
+   data_dir firstlineno 22 filename 'main.py'
+'pyi-contents-directory _internal'           typecode=o compress=0 offset=27356 len=0 uncomp=0
+'PYZ.pyz'                                    typecode=z compress=0 offset=27356 len=2061508 uncomp=2061508

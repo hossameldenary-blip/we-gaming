@@ -1,0 +1,18 @@
+--- BEFORE
+  hossgaming.db  172032  03:46:32
+  brand-logo.png  308674  23:12:33
+  hossgaming.db  172032  01:22:04
+  hossgaming.db-shm  32768  03:24:10
+  hossgaming.db-wal  0  03:21:58
+PID=18624 HasExited=False Title='????? ?????? - WE Gaming'
+saved D:\WeGaming 4\patch\_standalone_login.png
+process stopped
+--- AFTER
+  hossgaming.db  172032  03:46:32
+  hossgaming.db-shm  32768  03:55:40
+  hossgaming.db-wal  0  03:55:40
+  brand-logo.png  308674  23:12:33
+  hossgaming.db  172032  01:22:04
+  hossgaming.db-shm  32768  03:24:10
+  hossgaming.db-wal  0  03:21:58
+shared db before=01:22:04 after=01:22:04 changed=False

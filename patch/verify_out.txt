@@ -1,0 +1,22 @@
+D:\WeGaming 4\patch\WE-Gaming-standalone.exe
+  sha256 cb0223e665407e3a  py 315  toc 11  pyz modules 183
+  hossgaming.login: line 1 file=hossgaming\login.py consts=66
+  hossgaming.glass: line 1 file=hossgaming\glass.py consts=90
+  hossgaming.sync: line 1 file=hossgaming\sync.py consts=26
+  hossgaming.cloud: line 1 file=hossgaming\cloud.py consts=41
+  hossgaming.remote: line 1 file=hossgaming\remote.py consts=27
+  hossgaming.sessiontime: line 1 file=hossgaming\sessiontime.py consts=71
+  hossgaming.orders: line 1 file=hossgaming\orders.py consts=35
+  hossgaming.roomui: line 1 file=hossgaming\roomui.py consts=62
+  hossgaming.userdelete: line 1 file=hossgaming\userdelete.py consts=71
+  hossgaming.layout: line 1 file=hossgaming\layout.py consts=45
+  hossgaming.printfix: line 1 file=hossgaming\printfix.py consts=157
+  hossgaming.premium: line 1 file=hossgaming\premium.py consts=138
+  hossgaming.inventory_devices: line 1 file=hossgaming\inventory_devices.py consts=38
+  hossgaming.categories: line 1 file=hossgaming\categories.py consts=60
+  hossgaming.units: line 1 file=hossgaming\units.py consts=62
+  hossgaming.stock: line 1 file=hossgaming\stock.py consts=86
+  hossgaming.fresh: line 1 file=hossgaming\fresh.py consts=16
+  hossgaming.skin: line 1 file=hossgaming\skin.py consts=78
+  data_dir: line 22 strings=['frozen', 'data']
+OK

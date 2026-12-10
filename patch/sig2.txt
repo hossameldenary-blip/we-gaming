@@ -1,0 +1,2 @@
+names ('getattr', 'sys', 'Path', 'executable', 'resolve', 'parent', '__file__') consts ('frozen', 'data')
+OK {'co_filename': 'main.py', 'co_firstlineno': 22} main.py 22

@@ -1,0 +1,8 @@
+installer exit=0
+data folder exists=True
+  hossgaming.db 172032
+PID=22228 HasExited=False
+  after hossgaming.db 172032
+  after hossgaming.db-shm 32768
+  after hossgaming.db-wal 0
+shared db changed=False

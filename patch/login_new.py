@@ -1,0 +1,929 @@
+from __future__ import annotations
+
+import json
+import os
+import traceback
+from datetime import datetime
+
+from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFrame,
+    QGraphicsDropShadowEffect,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+)
+
+from . import APP_NAME
+from .auth import UserContext
+from .db import Database, DatabaseError
+from .theme import show_error
+
+
+def _write_sync_startup_failure(db, exc) -> None:
+    try:
+        row = db._conn.execute("PRAGMA database_list").fetchone()
+        db_path = str(row[2]) if row and row[2] else None
+    except Exception:
+        db_path = None
+    if not db_path:
+        db_path = getattr(db, "path", None) or getattr(db, "db_path", None)
+    folder = os.path.dirname(os.path.abspath(str(db_path))) if db_path else os.getcwd()
+    log_path = os.path.join(folder, "sync_debug.log")
+    config_path = os.path.join(folder, "sync_config.json")
+    details = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    try:
+        with open(log_path, "a", encoding="utf-8") as handle:
+            handle.write(
+                f"{datetime.now().isoformat(timespec='seconds')} sync startup failed\n"
+                f"database_path={os.path.abspath(str(db_path)) if db_path else 'unknown'}\n"
+                f"config_path={config_path}\n{details}\n"
+            )
+    except OSError:
+        pass
+
+
+def _install_addons() -> None:
+    """Layer the injected extras onto the app's own window classes."""
+    try:
+        from . import glass
+
+        glass.install()
+    except Exception:
+        pass
+    try:
+        from . import sync
+
+        sync.install()
+    except Exception:
+        pass
+    try:
+        from . import cloud
+
+        cloud.install()
+    except Exception:
+        pass
+    try:
+        from . import remote
+
+        remote.install()
+    except Exception:
+        pass
+    # Install the receipt hook first so sessiontime can add its start-time row.
+    from . import printfix
+
+    printfix.install()
+    try:
+        from . import sessiontime
+
+        sessiontime.install()
+    except Exception:
+        pass
+    try:
+        from . import money
+
+        money.install()
+    except Exception:
+        pass
+    try:
+        from . import orders
+
+        orders._patch_database()
+        orders.install()
+    except Exception:
+        pass
+    try:
+        from . import roomui
+
+        roomui.install()
+    except Exception:
+        pass
+    try:
+        from . import roomflow
+
+        roomflow.install()
+    except Exception:
+        pass
+    try:
+        from . import roomplus
+
+        roomplus.install()
+    except Exception:
+        pass
+    try:
+        from . import rates
+
+        rates.install()
+    except Exception:
+        pass
+    try:
+        from . import userdelete
+
+        userdelete.install()
+    except Exception:
+        pass
+    try:
+        from . import layout
+
+        layout.install()
+    except Exception:
+        pass
+    from . import premium
+
+    premium.install()
+    from . import inventory_devices
+
+    inventory_devices.install()
+    from . import categories
+
+    categories.install()
+    from . import units
+
+    units.install()
+    from . import stock
+
+    stock.install()
+    from . import fresh
+
+    fresh.install()
+    from . import skin
+
+    skin.install()
+    from . import ui21
+
+    ui21.install()
+    try:
+        from . import motion
+
+        motion.install()
+    except Exception:
+        pass
+    try:
+        from . import roomcard
+
+        roomcard.install()
+    except Exception:
+        pass
+    # QR ordering layers on top of the existing room/billing hooks. Each layer is
+    # optional on its own, so a failure there can never take the desktop core down.
+    try:
+        from . import qrdata, qrflow, qrnet, qrorders, qrprint, qrcard, qrset, qrnotify, qrreport
+
+        for layer in (qrdata, qrflow, qrnet, qrorders, qrprint, qrcard, qrset,
+                      qrnotify, qrreport):
+            try:
+                layer.install()
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _saved_theme_mode(db) -> str:
+    """المظهر اللي المحل اختاره في الإعدادات، أو الغامق لو مافيش اختيار."""
+    try:
+        mode = str(db.get_app_setting("theme_mode", "dark") or "dark")
+    except Exception:
+        return "dark"
+    return mode if mode in {"dark", "light"} else "dark"
+
+
+def _restore_saved_theme(db) -> None:
+    """البرنامج كان بيفتح دايمًاً على الغامق مهما كان المظهر المحفوظ:
+    ``theme.apply_theme`` بتنادى من زر الإعدادات بس، فقيمة ``theme_mode`` كانت
+    بتتخزن بس ما بترجعش. هنا بندوّيها مرة واحدة أول ما أي نافذة تتبني.
+    """
+    app = QApplication.instance()
+    if app is None:
+        return
+    mode = _saved_theme_mode(db)
+    if str(app.property("themeMode") or "") == mode:
+        return
+    from . import theme
+
+    try:
+        theme.apply_theme(app, mode)
+    except Exception:
+        pass
+
+
+GLASS_DARK = {
+    "card": "rgba(8, 13, 26, 0.80)",
+    "edge": "rgba(59, 130, 246, 0.42)",
+    "glow": (37, 99, 235, 96),
+    "hero_a": "#1d4ed8",
+    "hero_b": "#1e1b4b",
+    "hero_edge": "rgba(96, 165, 250, 0.55)",
+    "field": "rgba(255, 255, 255, 0.045)",
+    "field_focus": "rgba(255, 255, 255, 0.09)",
+    "field_line": "rgba(148, 180, 235, 0.20)",
+    "accent": "#3b82f6",
+    "primary_a": "#2563eb",
+    "primary_b": "#4338ca",
+    "text": "#f8fafc",
+    "label": "#cfe0f7",
+    "muted": "#8fa6c4",
+    "footer": "#7d92b0",
+    "chip": "rgba(255, 255, 255, 0.10)",
+    "pill_text": "#e8f0ff",
+}
+
+GLASS_LIGHT = {
+    "card": "rgba(255, 255, 255, 0.80)",
+    "edge": "rgba(37, 99, 235, 0.34)",
+    "glow": (37, 99, 235, 60),
+    "hero_a": "#2563eb",
+    "hero_b": "#4338ca",
+    "hero_edge": "rgba(255, 255, 255, 0.45)",
+    "field": "rgba(15, 23, 42, 0.04)",
+    "field_focus": "rgba(255, 255, 255, 0.95)",
+    "field_line": "rgba(100, 116, 139, 0.30)",
+    "accent": "#2563eb",
+    "primary_a": "#2563eb",
+    "primary_b": "#4338ca",
+    "text": "#0f172a",
+    "label": "#334155",
+    "muted": "#64748b",
+    "footer": "#6b7c94",
+    "chip": "rgba(15, 23, 42, 0.07)",
+    "pill_text": "#1e293b",
+}
+
+
+def _glass_stylesheet(g: dict) -> str:
+    return f"""
+QDialog#LoginDialog {{
+    background-color: transparent;
+}}
+QFrame#LoginCard {{
+    background-color: {g["card"]};
+    border: 1px solid {g["edge"]};
+    border-radius: 30px;
+}}
+QFrame#LoginTopBar {{
+    background-color: transparent;
+    border: none;
+}}
+QFrame#LoginHero {{
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 {g["hero_a"]}, stop:1 {g["hero_b"]});
+    border: 1px solid {g["hero_edge"]};
+    border-radius: 22px;
+}}
+QLabel#LoginAvatar {{
+    background-color: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 16px;
+    color: #ffffff;
+    font-size: 17px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+}}
+QLabel#LoginBrand {{
+    background-color: transparent;
+    border: none;
+    color: #ffffff;
+    font-size: 24px;
+    font-weight: 900;
+}}
+QLabel#LoginBrandHint {{
+    background-color: transparent;
+    border: none;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 12px;
+    font-weight: 600;
+}}
+QFrame#LoginRule {{
+    background-color: {g["edge"]};
+    border: none;
+    max-height: 1px;
+    min-height: 1px;
+}}
+QLabel#LoginTitle {{
+    background-color: transparent;
+    border: none;
+    color: {g["text"]};
+    font-size: 20px;
+    font-weight: 900;
+}}
+QLabel#LoginHint {{
+    background-color: transparent;
+    border: none;
+    color: {g["muted"]};
+    font-size: 12px;
+}}
+QLabel#LoginFieldLabel {{
+    background-color: transparent;
+    border: none;
+    color: {g["label"]};
+    font-size: 12px;
+    font-weight: 700;
+}}
+QLabel#LoginFooter {{
+    background-color: transparent;
+    border: none;
+    color: {g["footer"]};
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.9px;
+}}
+QLineEdit#LoginUsername, QLineEdit#LoginPassword {{
+    background-color: {g["field"]};
+    border: 1px solid {g["field_line"]};
+    border-radius: 15px;
+    padding: 9px 14px;
+    color: {g["text"]};
+    font-size: 14px;
+    min-height: 22px;
+    selection-background-color: {g["primary_a"]};
+    selection-color: #ffffff;
+}}
+QLineEdit#LoginUsername:focus, QLineEdit#LoginPassword:focus {{
+    background-color: {g["field_focus"]};
+    border: 1px solid {g["accent"]};
+}}
+QPushButton#LoginLangPill {{
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 13px;
+    padding: 0 12px;
+    min-height: 30px;
+    max-height: 30px;
+    color: {g["muted"]};
+    font-size: 12px;
+    font-weight: 800;
+}}
+QPushButton#LoginLangPill:hover {{
+    color: {g["pill_text"]};
+    background-color: {g["chip"]};
+}}
+QPushButton#LoginLangPill[active="true"] {{
+    background-color: {g["primary_a"]};
+    border: 1px solid {g["hero_edge"]};
+    color: #ffffff;
+}}
+QPushButton#LoginPasswordToggle {{
+    background-color: {g["field"]};
+    border: 1px solid {g["field_line"]};
+    border-radius: 15px;
+    padding: 0;
+    min-width: 62px;
+    max-width: 62px;
+    min-height: 44px;
+    max-height: 44px;
+    color: {g["label"]};
+    font-size: 13px;
+    font-weight: 700;
+}}
+QPushButton#LoginPasswordToggle:hover,
+QPushButton#LoginPasswordToggle:checked {{
+    background-color: {g["chip"]};
+    border-color: {g["accent"]};
+    color: {g["text"]};
+}}
+QPushButton#LoginSubmit {{
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 {g["primary_a"]}, stop:1 {g["primary_b"]});
+    border: none;
+    border-radius: 16px;
+    padding: 0;
+    min-height: 48px;
+    max-height: 48px;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 0.3px;
+}}
+QPushButton#LoginSubmit:hover {{
+    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 {g["primary_b"]}, stop:1 {g["primary_a"]});
+}}
+QPushButton#LoginTopButton {{
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 16px;
+    padding: 0;
+    min-width: 32px;
+    max-width: 32px;
+    min-height: 32px;
+    max-height: 32px;
+    color: {g["muted"]};
+    font-size: 15px;
+    font-weight: 700;
+}}
+QPushButton#LoginTopButton:hover {{
+    background-color: {g["chip"]};
+    border-color: {g["field_line"]};
+    color: {g["text"]};
+}}
+"""
+
+
+class LoginDialog(QDialog):
+    def __init__(self, db: Database, parent=None) -> None:
+        super().__init__(parent)
+        # every app module is imported by now, so the glass shell can hook them
+        _install_addons()
+        self.db = db
+        sync_client_module = None
+        sync_stage = "initialization"
+        try:
+            from . import sync_client as sync_client_module
+
+            database_path = sync_client_module.database_path(db) or "unknown"
+            config_path = sync_client_module.config_path(db)
+            sync_client_module.log_debug(
+                db,
+                f"sync startup paths: database_path={database_path}; "
+                f"config_path={config_path}",
+            )
+            sync_stage = "oplog schema"
+            from . import oplog
+
+            oplog.ensure_schema(db)
+            sync_client_module.log_debug(db, "oplog.ensure_schema succeeded")
+            if not os.path.exists(config_path):
+                sync_client_module.save_config(
+                    dict(sync_client_module.DEFAULT_CONFIG), db=db
+                )
+            _sync = sync_client_module.SyncClient(db)
+            if _sync.config.get("enabled"):
+                sync_stage = "activate"
+                activation_result = _sync.activate()
+                sync_client_module.log_debug(
+                    db,
+                    "activate result: "
+                    + json.dumps(activation_result, ensure_ascii=False, default=str),
+                )
+                sync_stage = "start"
+                _sync.start()
+                sync_client_module.log_debug(db, "background sync started")
+            else:
+                sync_client_module.log_debug(db, "background sync is disabled")
+        except Exception as exc:
+            if sync_client_module is not None:
+                sync_client_module.log_debug(db, f"sync {sync_stage} failed", exc)
+            else:
+                _write_sync_startup_failure(db, exc)
+
+        from . import premium
+
+        try:
+            premium.install(db)
+        except Exception as exc:
+            show_error(
+                self,
+                "تعذّر تجهيز تحديث 1.1 بأمان. لم تُكمل قاعدة البيانات الترحيل.\n\n"
+                f"{type(exc).__name__}: {exc}",
+            )
+            raise
+        try:
+            from . import motion
+
+            motion.attach(db)
+        except Exception:
+            pass
+        self.user: UserContext | None = None
+        self._drag_offset: QPoint | None = None
+        self._language = "ar"
+        self.top_bar: QFrame | None = None
+        self.hero: QFrame | None = None
+        self.setObjectName("LoginDialog")
+        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setMinimumSize(400, 470)
+        self.resize(450, 580)
+        self.setModal(True)
+        # a setup on a new machine must open on "create the manager account",
+        # not on a sign-in screen for accounts that do not exist yet
+        self._first_run = self._is_first_run()
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(24, 20, 24, 22)
+
+        card = QFrame()
+        card.setObjectName("LoginCard")
+        card.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        outer.addWidget(card, 0, Qt.AlignTop)
+        self.card = card
+
+        body = QVBoxLayout(card)
+        body.setContentsMargins(22, 12, 22, 16)
+        body.setSpacing(9)
+
+        top_bar = QFrame()
+        top_bar.setObjectName("LoginTopBar")
+        top_bar.setFixedHeight(34)
+        bar = QHBoxLayout(top_bar)
+        bar.setContentsMargins(0, 0, 0, 0)
+        bar.setSpacing(6)
+        self.arabic_pill = QPushButton("عربي")
+        self.arabic_pill.setObjectName("LoginLangPill")
+        self.arabic_pill.setCursor(Qt.PointingHandCursor)
+        self.arabic_pill.setFocusPolicy(Qt.NoFocus)
+        self.arabic_pill.clicked.connect(lambda: self._choose_language("ar"))
+        self.english_pill = QPushButton("English")
+        self.english_pill.setObjectName("LoginLangPill")
+        self.english_pill.setCursor(Qt.PointingHandCursor)
+        self.english_pill.setFocusPolicy(Qt.NoFocus)
+        self.english_pill.clicked.connect(lambda: self._choose_language("en"))
+        self.minimize_button = QPushButton("\u2013")
+        self.minimize_button.setObjectName("LoginTopButton")
+        self.minimize_button.setFixedSize(32, 32)
+        self.minimize_button.setCursor(Qt.PointingHandCursor)
+        self.minimize_button.setFocusPolicy(Qt.NoFocus)
+        self.minimize_button.clicked.connect(self.showMinimized)
+        self.close_button = QPushButton("\u2715")
+        self.close_button.setObjectName("LoginTopButton")
+        self.close_button.setFixedSize(32, 32)
+        self.close_button.setCursor(Qt.PointingHandCursor)
+        self.close_button.setFocusPolicy(Qt.NoFocus)
+        self.close_button.clicked.connect(self.reject)
+        bar.addWidget(self.arabic_pill)
+        bar.addWidget(self.english_pill)
+        bar.addStretch(1)
+        bar.addWidget(self.minimize_button)
+        bar.addWidget(self.close_button)
+        self.top_bar = top_bar
+        self.top_bar.installEventFilter(self)
+        body.addWidget(top_bar)
+
+        rule = QFrame()
+        rule.setObjectName("LoginRule")
+        rule.setFixedHeight(1)
+        body.addWidget(rule)
+
+        hero = QFrame()
+        hero.setObjectName("LoginHero")
+        hero_layout = QHBoxLayout(hero)
+        hero_layout.setContentsMargins(16, 12, 16, 12)
+        hero_layout.setSpacing(12)
+        avatar = QLabel("WE")
+        avatar.setObjectName("LoginAvatar")
+        avatar.setFixedSize(48, 48)
+        avatar.setAlignment(Qt.AlignCenter)
+        self.brand_avatar = avatar
+        hero_text = QVBoxLayout()
+        hero_text.setSpacing(2)
+        brand = QLabel(APP_NAME)
+        brand.setObjectName("LoginBrand")
+        brand_hint = QLabel()
+        brand_hint.setObjectName("LoginBrandHint")
+        brand_hint.setWordWrap(True)
+        hero_text.addWidget(brand)
+        hero_text.addWidget(brand_hint)
+        hero_layout.addWidget(avatar)
+        hero_layout.addLayout(hero_text, 1)
+        body.addWidget(hero)
+        self.brand_hint = brand_hint
+        self.hero = hero
+        hero.installEventFilter(self)
+
+        self.title = QLabel()
+        self.title.setObjectName("LoginTitle")
+        self.title.setAlignment(Qt.AlignLeading | Qt.AlignVCenter)
+        self.hint = QLabel()
+        self.hint.setObjectName("LoginHint")
+        self.hint.setWordWrap(True)
+        self.hint.setAlignment(Qt.AlignLeading | Qt.AlignVCenter)
+        body.addWidget(self.title)
+        body.addWidget(self.hint)
+
+        if self._first_run:
+            self.display_label = QLabel()
+            self.display_label.setObjectName("LoginFieldLabel")
+            self.display_edit = QLineEdit()
+            self.display_edit.setObjectName("LoginDisplay")
+            self.display_edit.setMinimumHeight(44)
+            body.addWidget(self.display_label)
+            body.addWidget(self.display_edit)
+
+        self.user_label = QLabel()
+        self.user_label.setObjectName("LoginFieldLabel")
+        self.user_edit = QLineEdit()
+        self.user_edit.setObjectName("LoginUsername")
+        self.user_edit.setMinimumHeight(44)
+        body.addWidget(self.user_label)
+        body.addWidget(self.user_edit)
+        self.password_label = QLabel()
+        self.password_label.setObjectName("LoginFieldLabel")
+        self.pass_edit = QLineEdit()
+        self.pass_edit.setObjectName("LoginPassword")
+        self.pass_edit.setEchoMode(QLineEdit.Password)
+        self.pass_edit.setMinimumHeight(44)
+        password_row = QHBoxLayout()
+        password_row.setSpacing(8)
+        password_row.addWidget(self.pass_edit, 1)
+        self.show_password_btn = QPushButton("إظهار")
+        self.show_password_btn.setObjectName("LoginPasswordToggle")
+        self.show_password_btn.setCheckable(True)
+        self.show_password_btn.setFixedSize(62, 44)
+        self.show_password_btn.setCursor(Qt.PointingHandCursor)
+        self.show_password_btn.toggled.connect(self._toggle_password)
+        password_row.addWidget(self.show_password_btn)
+        body.addWidget(self.password_label)
+        body.addLayout(password_row)
+
+        if self._first_run:
+            self.confirm_label = QLabel()
+            self.confirm_label.setObjectName("LoginFieldLabel")
+            self.confirm_edit = QLineEdit()
+            self.confirm_edit.setObjectName("LoginConfirm")
+            self.confirm_edit.setEchoMode(QLineEdit.Password)
+            self.confirm_edit.setMinimumHeight(44)
+            body.addWidget(self.confirm_label)
+            body.addWidget(self.confirm_edit)
+
+        self.submit_button = QPushButton()
+        self.submit_button.setObjectName("LoginSubmit")
+        self.submit_button.setProperty("kind", "primary")
+        self.submit_button.setDefault(True)
+        self.submit_button.setCursor(Qt.PointingHandCursor)
+        self.submit_button.clicked.connect(self.try_login)
+        body.addSpacing(4)
+        body.addWidget(self.submit_button)
+
+        footer = QLabel("WE Gaming — Developed by Hossam Eldenary")
+        footer.setObjectName("LoginFooter")
+        footer.setAlignment(Qt.AlignCenter)
+        body.addSpacing(2)
+        body.addWidget(footer)
+
+        self.setTabOrder(self.arabic_pill, self.english_pill)
+        first_field = self.display_edit if self._first_run else self.user_edit
+        last_field = self.confirm_edit if self._first_run else self.show_password_btn
+        self.setTabOrder(self.english_pill, first_field)
+        self.setTabOrder(first_field, self.user_edit)
+        self.setTabOrder(self.user_edit, self.pass_edit)
+        self.setTabOrder(self.pass_edit, self.show_password_btn)
+        self.setTabOrder(self.show_password_btn, last_field)
+        self.setTabOrder(last_field, self.submit_button)
+        if self._first_run:
+            # enter in the password box still has the confirmation line to fill
+            self.confirm_edit.returnPressed.connect(self.try_login)
+        else:
+            self.pass_edit.returnPressed.connect(self.try_login)
+        saved_language = db.get_app_setting("ui_language", "ar")
+        self._language = saved_language if saved_language in {"ar", "en"} else "ar"
+        if self._first_run:
+            self.setMinimumSize(400, 620)
+            self.resize(450, 700)
+        self._apply_language()
+        _restore_saved_theme(db)
+        self._apply_glass()
+        self._refresh_brand_logo()
+
+    def _refresh_brand_logo(self) -> None:
+        """Show the logo picked inside the app on this screen too, not just the
+        in-app brand mark."""
+        try:
+            path = str(self.db.get_app_setting("brand_logo_path", "") or "").strip()
+        except Exception:
+            path = ""
+        pixmap = QPixmap(path) if path else QPixmap()
+        if pixmap.isNull():
+            self.brand_avatar.setPixmap(QPixmap())
+            self.brand_avatar.setText("WE")
+            return
+        self.brand_avatar.setText("")
+        self.brand_avatar.setPixmap(
+            pixmap.scaled(48, 48, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        )
+        icon = QIcon(path)
+        self.setWindowIcon(icon)
+        app = QApplication.instance()
+        if app is not None:
+            app.setWindowIcon(icon)
+
+    def _apply_glass(self) -> None:
+        app = QApplication.instance()
+        mode = str(app.property("themeMode") or "dark") if app is not None else "dark"
+        glass = GLASS_LIGHT if mode == "light" else GLASS_DARK
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(64)
+        shadow.setOffset(0, 12)
+        shadow.setColor(QColor(*glass["glow"]))
+        self.card.setGraphicsEffect(shadow)
+        self.setStyleSheet(_glass_stylesheet(glass))
+
+    def _choose_language(self, language: str) -> None:
+        if language == self._language:
+            return
+        try:
+            self.db.update_app_settings({"ui_language": language})
+        except DatabaseError as exc:
+            show_error(
+                self,
+                str(exc),
+                "Language settings error" if language == "en" else "تعذر حفظ اللغة",
+            )
+            return
+        self._language = language
+        self._apply_language()
+
+    def eventFilter(self, watched, event):
+        if watched in (self.top_bar, self.hero):
+            if (
+                event.type() == QEvent.MouseButtonPress
+                and event.button() == Qt.LeftButton
+            ):
+                self._drag_offset = (
+                    event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+                )
+                event.accept()
+                return True
+            if (
+                event.type() == QEvent.MouseMove
+                and self._drag_offset is not None
+                and event.buttons() & Qt.LeftButton
+            ):
+                self.move(event.globalPosition().toPoint() - self._drag_offset)
+                event.accept()
+                return True
+            if event.type() == QEvent.MouseButtonRelease:
+                self._drag_offset = None
+        return super().eventFilter(watched, event)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._refresh_brand_logo()
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            return
+        area = screen.availableGeometry()
+        limit = int(area.height() * 0.94)
+        if self.height() > limit:
+            self.resize(self.width(), limit)
+        self.move(area.center() - QPoint(self.width() // 2, self.height() // 2))
+
+    def _apply_language(self) -> None:
+        english = self._language == "en"
+        self.arabic_pill.setProperty("active", "" if english else "true")
+        self.english_pill.setProperty("active", "true" if english else "")
+        for pill in (self.arabic_pill, self.english_pill):
+            pill.style().unpolish(pill)
+            pill.style().polish(pill)
+        self.setLayoutDirection(
+            Qt.LayoutDirection.LeftToRight
+            if english
+            else Qt.LayoutDirection.RightToLeft
+        )
+        if english:
+            self.setWindowTitle(f"Sign in — {APP_NAME}")
+            self.brand_hint.setText("Café & gaming centre management")
+            self.title.setText("Create the manager account" if self._first_run else "Sign in")
+            self.hint.setText(
+                "This copy has no accounts yet. Pick the owner login — it is the only "
+                "account that can see every setting."
+                if self._first_run
+                else "Enter your username and password to continue."
+            )
+            self.user_label.setText("Username")
+            self.user_edit.setPlaceholderText("Enter username")
+            self.password_label.setText("Password")
+            self.pass_edit.setPlaceholderText("At least 4 characters")
+            self.show_password_btn.setText("Hide" if self.show_password_btn.isChecked() else "Show")
+            self.submit_button.setText("Create and enter" if self._first_run else "Sign in")
+        else:
+            self.setWindowTitle(f"تسجيل الدخول — {APP_NAME}")
+            self.brand_hint.setText("نظام إدارة السنتر والكافيه")
+            self.title.setText("إنشاء حساب المدير" if self._first_run else "تسجيل الدخول")
+            self.hint.setText(
+                "النسخة دي لسه مفيهاش أي حسابات. اختار بيانات دخول المالك — "
+                "هو الوحيد اللي يشوف كل الإعدادات."
+                if self._first_run
+                else "أدخل اسم المستخدم وكلمة المرور للدخول إلى النظام."
+            )
+            self.user_label.setText("اسم المستخدم")
+            self.user_edit.setPlaceholderText("اسم المستخدم")
+            self.password_label.setText("كلمة المرور")
+            self.pass_edit.setPlaceholderText("٤ حروف على الأقل")
+            self.show_password_btn.setText("إخفاء" if self.show_password_btn.isChecked() else "إظهار")
+            self.submit_button.setText("إنشاء ودخول" if self._first_run else "دخول")
+        if self._first_run:
+            if english:
+                self.setWindowTitle(f"First run — {APP_NAME}")
+                self.display_label.setText("Shop / manager name")
+                self.display_edit.setPlaceholderText("Shown on the receipts")
+                self.confirm_label.setText("Repeat password")
+                self.confirm_edit.setPlaceholderText("Write the password again")
+            else:
+                self.setWindowTitle(f"أول تشغيل — {APP_NAME}")
+                self.display_label.setText("اسم المكان أو المدير")
+                self.display_edit.setPlaceholderText("هيظهر على الفواتير")
+                self.confirm_label.setText("تأكيد كلمة المرور")
+                self.confirm_edit.setPlaceholderText("اكتب كلمة المرور تاني")
+
+    def _toggle_password(self, visible: bool) -> None:
+        self.pass_edit.setEchoMode(QLineEdit.Normal if visible else QLineEdit.Password)
+        if self._language == "en":
+            self.show_password_btn.setText("Hide" if visible else "Show")
+        else:
+            self.show_password_btn.setText("إخفاء" if visible else "إظهار")
+
+    def _is_first_run(self) -> bool:
+        """True when this database has never been set up. Errors read as "no"."""
+        try:
+            return len(self.db.list_users()) == 0
+        except Exception:
+            return False
+
+    def try_login(self) -> None:
+        if self._first_run:
+            self._create_owner()
+            return
+        try:
+            self.user = self.db.authenticate(self.user_edit.text(), self.pass_edit.text())
+            self.accept()
+        except DatabaseError as extra:
+            self._report(str(extra))
+
+    def _create_owner(self) -> None:
+        username = self.user_edit.text().strip()
+        password = self.pass_edit.text()
+        english = self._language == "en"
+        if password != self.confirm_edit.text():
+            self._report(
+                "The two passwords do not match." if english else "كلمتا المرور غير متطابقتين."
+            )
+            return
+        try:
+            self.db.add_user(username, self.display_edit.text(), "owner", password)
+        except (DatabaseError, ValueError) as extra:
+            self._report(str(extra))
+            return
+        try:
+            self.user = self.db.authenticate(username, password)
+        except DatabaseError as extra:  # just created, so this is a real failure
+            self._report(str(extra))
+            return
+        self._first_run = False
+        self.accept()
+
+    def _report(self, message: str) -> None:
+        if self._language == "en":
+            message = {
+                "اسم المستخدم أو كلمة المرور غير صحيحة.": "Incorrect username or password.",
+                "كلمة المرور يجب ألا تقل عن 4 أحرف.": "The password must be at least 4 characters.",
+                "اكتب اسم المستخدم.": "Type a username.",
+                "اسم المستخدم مستخدم بالفعل.": "That username is already taken.",
+            }.get(message, message)
+            show_error(self, message, "Sign-in failed")
+        else:
+            show_error(self, message, "فشل الدخول")
+
+
+class WelcomeDialog(QDialog):
+    def __init__(self, user: UserContext, parent=None) -> None:
+        super().__init__(parent)
+        display_name = user.display_name.strip() or user.username
+        role_label = "حساب المالك" if user.role == "owner" else "حساب الموظف"
+        self.setObjectName("WelcomeDialog")
+        self.setWindowTitle(f"مرحباً بك — {APP_NAME}")
+        self.setFixedSize(460, 300)
+        self.setModal(True)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 20)
+        card = QFrame()
+        card.setObjectName("WelcomeCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(26, 24, 26, 22)
+        card_layout.setSpacing(14)
+
+        badge = QLabel("تم تسجيل الدخول بنجاح")
+        badge.setObjectName("WelcomeBadge")
+        badge.setAlignment(Qt.AlignCenter)
+        title = QLabel(f"أهلاً بيك، {display_name}")
+        title.setObjectName("WelcomeTitle")
+        title.setAlignment(Qt.AlignCenter)
+        title.setWordWrap(True)
+        message = QLabel(f"نتمنى لك يوماً موفقاً في {APP_NAME}.")
+        message.setObjectName("WelcomeMessage")
+        message.setAlignment(Qt.AlignCenter)
+        message.setWordWrap(True)
+        role = QLabel(role_label)
+        role.setObjectName("WelcomeBadge")
+        role.setAlignment(Qt.AlignCenter)
+        continue_button = QPushButton("ابدأ الاستخدام")
+        continue_button.setProperty("kind", "primary")
+        continue_button.setMinimumHeight(44)
+        continue_button.setDefault(True)
+        continue_button.clicked.connect(self.accept)
+
+        card_layout.addWidget(badge)
+        card_layout.addWidget(title)
+        card_layout.addWidget(message)
+        card_layout.addWidget(role)
+        card_layout.addStretch(1)
+        card_layout.addWidget(continue_button)
+        layout.addWidget(card)
+
+
+_install_addons()

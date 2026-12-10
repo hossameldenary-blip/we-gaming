@@ -1,0 +1,3 @@
+False
+sig err type object 'code' has no attribute 'co_replace'
+['__replace__', 'replace']

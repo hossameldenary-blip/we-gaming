@@ -1,0 +1,6 @@
+{
+  "enabled": false,
+  "role": "master",
+  "folder": "",
+  "intervalSeconds": 20
+}

@@ -1,0 +1,9 @@
+auth consts(str): ['تجزئة كلمات المرور وصلاحيات المستخدمين بدون مكتبات خارجية.', 'owner', 'employee', 'UserContext']
+db consts(str): ['تهيئة قاعدة البيانات SQLite وجميع عمليات الحفظ والقراءة.', '%Y-%m-%dT%H:%M:%S', 'DatabaseError', 'Database']
+ class/func __annotate__ names () varnames ('format',)
+ class/func hash_password names ('len', 'ValueError', 'os', 'urandom', 'hashlib', 'pbkdf2_hmac', 'encode', 'PBKDF2_ITERS', 'hex') varnames ('password', 'salt', 'digest')
+ class/func __annotate__ names () varnames ('format',)
+ class/func verify_password names ('bytes', 'fromhex', 'ValueError', 'hashlib', 'pbkdf2_hmac', 'encode', 'PBKDF2_ITERS', 'secrets', 'compare_digest', 'hex') varnames ('password', 'salt_hex', 'hash_hex', 'salt', 'digest')
+ class/func UserContext names ('__name__', '__module__', '__qualname__', '__firstlineno__', '__annotations__', 'permissions', 'property', 'is_owner', 'can_open_page', 'can_manage_users', 'can_edit_devices', 'can_delete_products', 'can_view_reports', '__static_attributes__') varnames ()
+users cols: ['id', 'username', 'display_name', 'role', 'salt', 'password_hash', 'is_active', 'phone', 'salary']
+rows: [('owner', 'المالك', 'owner'), ('emp', 'موظف', 'employee'), ('hossam', 'EL7oooS', 'owner'), ('kk', 'abdo', 'employee'), ('awny', '3awnyy', 'employee'), ('habiba', 'bibaaa', 'employee')]

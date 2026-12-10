@@ -1,0 +1,302 @@
+Inno Setup 6 Command-Line Compiler
+Copyright (C) 1997-2026 Jordan Russell. All rights reserved.
+Portions Copyright (C) 2000-2026 Martijn Laan. All rights reserved.
+Portions Copyright (C) 2001-2004 Alex Yackimoff. All rights reserved.
+https://www.innosetup.com
+
+Compiler engine version: Inno Setup 6.7.3
+Non-commercial use only
+
+Preprocessing
+   Reading file: C:\Users\Lemo Store\AppData\Local\Programs\Inno Setup 6\ISPPBuiltins.iss
+Parsing [Setup] section, line 12
+Parsing [Setup] section, line 13
+Parsing [Setup] section, line 14
+Parsing [Setup] section, line 15
+Parsing [Setup] section, line 16
+Parsing [Setup] section, line 17
+Parsing [Setup] section, line 18
+Parsing [Setup] section, line 19
+Parsing [Setup] section, line 20
+Parsing [Setup] section, line 21
+Parsing [Setup] section, line 22
+Parsing [Setup] section, line 23
+Parsing [Setup] section, line 24
+Parsing [Setup] section, line 25
+Parsing [Setup] section, line 26
+Parsing [Setup] section, line 27
+Parsing [Setup] section, line 28
+Parsing [Setup] section, line 29
+Parsing [Setup] section, line 30
+Parsing [Setup] section, line 31
+Parsing [Setup] section, line 32
+Parsing [Setup] section, line 33
+Reading file (WizardImageFile)
+   Reading file: D:\WeGaming 4\packaging\images\wizard-sidebar.png
+Reading file (WizardSmallImageFile)
+   Reading file: D:\WeGaming 4\packaging\images\wizard-small.png
+Preparing Setup program executable
+   Verification successful
+   Updating icons (Setup.e32)
+   Updating version info (Setup.e32)
+Determining language code pages
+Parsing [Languages] section, line 36
+   Reading file: C:\Users\Lemo Store\AppData\Local\Programs\Inno Setup 6\Languages\Arabic.isl
+   Messages in script file
+Reading default messages from Default.isl
+Parsing [Languages] section, line 36
+   Reading file: C:\Users\Lemo Store\AppData\Local\Programs\Inno Setup 6\Languages\Arabic.isl
+Parsing [LangOptions], [Messages], and [CustomMessages] sections
+   Messages in script file
+Reading [Code] section
+Parsing [Tasks] section, line 39
+Parsing [Icons] section, line 51
+Parsing [Icons] section, line 52
+Parsing [Run] section, line 55
+Parsing [Files] section, line 43
+Parsing [Files] section, line 44
+Parsing [Files] section, line 45
+   Reading version info: D:\WeGaming 4\packaging\..\database\sync_config.template.json
+Parsing [Files] section, line 47
+   Reading version info: D:\WeGaming 4\packaging\..\database\sync.json
+Parsing [Files] section, line 48
+   Reading version info: D:\WeGaming 4\packaging\..\database\cloud.json
+Creating setup files
+   Verification successful
+   Updating icons (Setup.exe)
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\base_library.zip
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\libcrypto-3.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\libffi-8.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\libssl-3.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\python3.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\python315.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\select.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\sqlite3.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\unicodedata.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\VCRUNTIME140.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\VCRUNTIME140_1.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\_bz2.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\_ctypes.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\_decimal.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\_hashlib.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\_lzma.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\_socket.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\_sqlite3.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\_ssl.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\_zstd.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\fonts\NotoSansArabic-Variable.ttf
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\fonts\OFL.txt
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\icons\we-gaming.ico
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\images\roomcard_billiards.jpg
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\images\roomcard_pc.jpg
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\images\roomcard_ps.jpg
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\sounds\add.wav
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\sounds\click.wav
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\sounds\error.wav
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\sounds\modal.wav
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\sounds\order.wav
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\sounds\remove.wav
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\hossgaming\assets\sounds\success.wav
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\avcodec-63.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\avformat-63.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\avutil-61.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\MSVCP140.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\MSVCP140_1.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\MSVCP140_2.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\opengl32sw.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\pyside6.abi3.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6Core.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6Gui.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6Multimedia.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6MultimediaWidgets.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6Network.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6OpenGL.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6Pdf.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6PrintSupport.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6Qml.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6QmlMeta.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6QmlModels.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6QmlWorkerScript.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6Quick.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6Svg.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6VirtualKeyboard.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\Qt6Widgets.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\QtCore.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\QtGui.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\QtMultimedia.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\QtMultimediaWidgets.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\QtNetwork.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\QtPrintSupport.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\QtWidgets.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\swresample-7.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\swscale-10.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\VCRUNTIME140.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\VCRUNTIME140_1.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\generic\qtuiotouchplugin.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\iconengines\qsvgicon.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qgif.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qicns.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qico.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qjpeg.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qpdf.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qsvg.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qtga.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qtiff.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qwbmp.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\imageformats\qwebp.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\multimedia\ffmpegmediaplugin.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\multimedia\windowsmediaplugin.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\networkinformation\qnetworklistmanager.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\platforminputcontexts\qtvirtualkeyboardplugin.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\platforms\qdirect2d.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\platforms\qminimal.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\platforms\qoffscreen.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\platforms\qwindows.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\styles\qmodernwindowsstyle.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\tls\qcertonlybackend.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\tls\qopensslbackend.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\plugins\tls\qschannelbackend.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_ar.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_bg.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_ca.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_cs.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_da.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_de.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_en.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_es.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_fa.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_fi.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_fr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_gd.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_he.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_hr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_hu.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_it.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_ja.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_ka.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_kk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_ko.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_lg.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_lv.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_nl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_nn.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_pl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_pt_BR.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_ru.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_sk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_sv.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_tr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_uk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_zh_CN.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtbase_zh_TW.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_ar.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_bg.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_ca.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_cs.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_da.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_de.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_en.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_es.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_fa.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_fi.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_fr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_hr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_hu.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_it.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_ja.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_ka.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_kk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_ko.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_nl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_nn.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_pl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_pt_BR.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_ru.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_sk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_sv.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_tr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_uk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_zh_CN.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qtmultimedia_zh_TW.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_ar.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_bg.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_ca.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_cs.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_da.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_de.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_en.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_es.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_fa.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_fi.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_fr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_gd.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_gl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_he.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_ar.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_bg.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_ca.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_cs.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_da.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_de.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_en.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_es.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_fr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_gl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_hr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_hu.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_it.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_ja.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_ka.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_kk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_ko.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_nl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_nn.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_pl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_pt_BR.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_ru.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_sk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_sl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_sv.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_tr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_uk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_zh_CN.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_help_zh_TW.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_hr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_hu.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_it.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_ja.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_ka.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_kk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_ko.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_lg.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_lt.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_lv.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_nl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_nn.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_pl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_pt_BR.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_pt_PT.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_ru.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_sk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_sl.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_sv.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_tr.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_uk.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_zh_CN.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\PySide6\translations\qt_zh_TW.qm
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\shiboken6\MSVCP140.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\shiboken6\Shiboken.pyd
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\shiboken6\shiboken6.abi3.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\shiboken6\VCRUNTIME140.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\_internal\shiboken6\VCRUNTIME140_1.dll
+   Compressing: D:\WeGaming 4\packaging\..\WE-Gaming\WE-Gaming-2.5.5-beta.exe
+   Compressing: D:\WeGaming 4\packaging\..\database\sync_config.template.json
+   Compressing: D:\WeGaming 4\packaging\..\database\sync.json
+   Compressing: D:\WeGaming 4\packaging\..\database\cloud.json
+   Compressing Setup program executable
+   Updating version info (Setup.exe)
+   Updating manifest (Setup.exe)
+
+
+Successful compile (54.860 sec). Resulting Setup program filename is:
+D:\WeGaming 4\installer\WE-Gaming-Setup-2.5.5-beta.exe

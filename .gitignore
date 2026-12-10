@@ -1,0 +1,26 @@
+# generated outputs and binaries are reproducible; source/config/tests are tracked
+node_modules/
+dist/
+__pycache__/
+*.pyc
+*.exe
+*.apk
+*.db
+*.db-wal
+*.db-shm
+*.pyz
+*.log
+*.bak
+*_install-check/
+_install-check/
+_install-check-*/
+_premium-final-install-*/
+_old-build-*/
+WE-Gaming/_internal/
+WE-Gaming/data/
+patch/probe/
+patch/backups/
+backup/
+befor/
+installer/
+.netlify/
