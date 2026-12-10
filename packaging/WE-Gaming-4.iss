@@ -62,7 +62,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: checkablealon
 
 [Files]
 ; the app itself — never a shop's database, backups, receipt logo or personal config
-Source: "..\WE-Gaming\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.db,*.db-wal,*.db-shm,*.bak,WE-Gaming.exe,WE-Gaming-sync*.exe,WE-Gaming-2.5.1.exe,WE-Gaming-2.5.2.exe,WE-Gaming-2.5.3-beta.exe,WE-Gaming-2.5.4-beta.exe,WE-Gaming-2.5.5-beta.exe,data\*,data\backups\*"
+Source: "..\WE-Gaming\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.db,*.db-wal,*.db-shm,*.bak,*.log,*.old,WE-Gaming.exe,WE-Gaming-sync*.exe,WE-Gaming-2.5.1.exe,WE-Gaming-2.5.2.exe,WE-Gaming-2.5.3-beta.exe,WE-Gaming-2.5.4-beta.exe,WE-Gaming-2.5.5-beta.exe,data\*,data\backups\*"
 Source: "..\WE-Gaming\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; The cloud connection settings live outside the program, in the program's data folder.
 Source: "..\database\sync_config.template.json"; DestDir: "{app}\data"; DestName: "sync_config.json"; Flags: onlyifdoesntexist uninsneveruninstall
