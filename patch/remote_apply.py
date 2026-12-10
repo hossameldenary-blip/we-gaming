@@ -20,6 +20,7 @@ _INTERNAL_TABLES = {
 _STATUSES = {"applied", "own", "unsupported", "failed", "no_changes", "skipped"}
 _BACKUP_PREFIX = "remote-apply-"
 _BACKUP_LIMIT = 10
+_CONFLICT_LIMIT = 1000
 _FINANCIAL_TABLES = {"session_deposits", "cash_movements"}
 _WAITING_SHIFT_ERROR = "missing_open_shift"
 _RETRYABLE_PREFIX = "retryable:"
@@ -113,6 +114,23 @@ def _ensure_schema(connection: sqlite3.Connection) -> None:
                 seq INTEGER NOT NULL,
                 op_id TEXT NOT NULL,
                 PRIMARY KEY (entity, entity_id)
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sync_conflicts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                detected_at TEXT NOT NULL,
+                branch TEXT NOT NULL DEFAULT '',
+                entity TEXT NOT NULL DEFAULT '',
+                entity_id TEXT NOT NULL DEFAULT '',
+                local_seq INTEGER,
+                remote_seq INTEGER,
+                op_id TEXT NOT NULL DEFAULT '',
+                kind TEXT NOT NULL DEFAULT '',
+                reason TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT ''
             )
             """
         )
@@ -355,6 +373,107 @@ def _record_remote_op(
             """,
             (op_id,) + values,
         )
+
+
+def _local_branch(connection: sqlite3.Connection) -> str:
+    meta = _table_name(connection, "sync_meta")
+    if meta is None:
+        return ""
+    row = connection.execute(
+        f"SELECT value FROM {_quote_identifier(meta)} WHERE key = ?",
+        ("branch_id",),
+    ).fetchone()
+    return "" if row is None or row[0] is None else str(row[0])
+
+
+def _record_conflict(
+    connection: sqlite3.Connection,
+    reason: str,
+    entity: str = "",
+    entity_id: str = "",
+    local_seq: int | None = None,
+    remote_seq: int | None = None,
+    op_id: str = "",
+    kind: str = "",
+    detail: str = "",
+) -> None:
+    connection.execute(
+        """
+        INSERT INTO sync_conflicts(
+            detected_at, branch, entity, entity_id, local_seq, remote_seq,
+            op_id, kind, reason, detail
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            _now(), _local_branch(connection), str(entity), str(entity_id),
+            None if local_seq is None else int(local_seq),
+            None if remote_seq is None else int(remote_seq),
+            str(op_id), str(kind), str(reason), str(detail)[:1000],
+        ),
+    )
+    total = int(connection.execute("SELECT COUNT(*) FROM sync_conflicts").fetchone()[0])
+    if total > _CONFLICT_LIMIT:
+        cutoff = connection.execute(
+            "SELECT id FROM sync_conflicts ORDER BY id DESC LIMIT 1 OFFSET ?",
+            (_CONFLICT_LIMIT,),
+        ).fetchone()
+        if cutoff is not None:
+            connection.execute(
+                "DELETE FROM sync_conflicts WHERE id <= ?", (int(cutoff[0]),)
+            )
+
+
+def record_conflict(db, reason: str, **fields) -> bool:
+    """تسجيل تعارض من خارج دورة تطبيق العمليات (رفع/إعادة ترتيب)."""
+    connection = _connection(db)
+    try:
+        _ensure_schema(connection)
+        _record_conflict(connection, reason, **fields)
+        if connection.in_transaction:
+            connection.commit()
+        return True
+    except Exception:
+        return False
+
+
+def conflicts(db, branch: str | None = None, limit: int = 20) -> list[dict]:
+    """آخر التعارضات المسجلة، الأحدث أولًا."""
+    connection = _connection(db)
+    try:
+        exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_conflicts'"
+        ).fetchone()
+        if exists is None:
+            return []
+        where = ""
+        params: list = []
+        if branch:
+            where = "WHERE branch = ?"
+            params.append(str(branch))
+        params.append(max(1, int(limit)))
+        rows = connection.execute(
+            "SELECT detected_at, branch, entity, entity_id, local_seq, remote_seq, "
+            f"op_id, kind, reason, detail FROM sync_conflicts {where} "
+            "ORDER BY id DESC LIMIT ?",
+            tuple(params),
+        ).fetchall()
+        return [
+            {
+                "detected_at": str(row[0]),
+                "branch": str(row[1]),
+                "entity": str(row[2]),
+                "entity_id": str(row[3]),
+                "local_seq": row[4],
+                "remote_seq": row[5],
+                "op_id": str(row[6]),
+                "kind": str(row[7]),
+                "reason": str(row[8]),
+                "detail": str(row[9]),
+            }
+            for row in rows
+        ]
+    except Exception:
+        return []
 
 
 def _remote_row_sequence(
@@ -679,6 +798,20 @@ def _apply_change(
 
     local_seq = _newer_local_sequence(connection, table, entity_id)
     if local_seq is not None and local_seq > seq:
+        try:
+            _record_conflict(
+                connection,
+                "newer local journal sequence",
+                entity=table,
+                entity_id=str(entity_id),
+                local_seq=local_seq,
+                remote_seq=int(seq),
+                op_id=op_id,
+                kind=str(kind or ""),
+                detail=f"remote change skipped; local seq {local_seq} > remote seq {seq}",
+            )
+        except sqlite3.Error:
+            pass
         return {
             "status": "no_changes",
             "entity": table,

@@ -86,6 +86,21 @@ export async function setMeta(key: string, value: unknown): Promise<void> {
   await transactionResult(transaction)
 }
 
+export async function recordConflict(message: string, detail = ''): Promise<void> {
+  const database = await openLocalDatabase()
+  const transaction = database.transaction(META, 'readwrite')
+  const store = transaction.objectStore(META)
+  const request = store.get('conflict_count')
+  request.onsuccess = () => {
+    const current = Number((request.result as MetaEntry | undefined)?.value ?? 0)
+    store.put({ key: 'conflict_count', value: current + 1 } satisfies MetaEntry)
+    store.put({ key: 'last_conflict', value: message.slice(0, 300) } satisfies MetaEntry)
+    store.put({ key: 'last_conflict_detail', value: detail.slice(0, 600) } satisfies MetaEntry)
+    store.put({ key: 'last_conflict_at', value: new Date().toISOString() } satisfies MetaEntry)
+  }
+  await transactionResult(transaction)
+}
+
 export async function getIdentity(): Promise<Identity | null> {
   return getMeta<Identity>('identity')
 }

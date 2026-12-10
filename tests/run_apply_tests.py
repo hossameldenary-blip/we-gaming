@@ -233,6 +233,19 @@ class RemoteApplyTests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(tuple(row), ("Local", 2, 9.0))
 
+        conflicts = remote_apply.conflicts(self.db)
+        self.assertEqual(len(conflicts), 1)
+        conflict = conflicts[0]
+        self.assertEqual(conflict["reason"], "newer local journal sequence")
+        self.assertEqual(conflict["entity"], "products")
+        self.assertEqual(conflict["entity_id"], "5")
+        self.assertEqual(conflict["local_seq"], 20)
+        self.assertEqual(conflict["remote_seq"], 10)
+        self.assertEqual(conflict["op_id"], "stale-1")
+
+    def test_conflicts_helper_is_empty_without_recorded_conflicts(self):
+        self.assertEqual(remote_apply.conflicts(self.db), [])
+
     def test_missing_table_is_skipped_with_reason_and_cursor_advances(self):
         result = self._apply(
             [self._op("unsupported-1", seq=1)],
@@ -885,6 +898,78 @@ class SyncPullTests(unittest.TestCase):
             ).fetchone()[0],
             "synced",
         )
+
+    def test_push_sequence_conflict_rebases_only_pending_rows_and_retries(self):
+        self.connection.executescript(
+            """
+            INSERT INTO op_intents(op_id, seq, kind, payload, status, sync_state)
+            VALUES ('pending-op', 5, 'session_open', '{}', 'applied', '');
+            INSERT INTO op_intents(op_id, seq, kind, payload, status, sync_state)
+            VALUES ('synced-op', 5, 'session_open', '{}', 'applied', 'synced');
+            INSERT INTO op_journal(op_id, seq, entity, entity_id, action, payload, created_at)
+            VALUES ('pending-op', 5, 'sessions', 3, 'insert', '{"id":3}', '2026-12-10T00:00:00');
+            INSERT INTO op_journal(op_id, seq, entity, entity_id, action, payload, created_at)
+            VALUES ('synced-op', 5, 'sessions', 4, 'insert', '{"id":4}', '2026-12-10T00:00:00');
+            """
+        )
+        self.connection.commit()
+
+        calls = {"heads": 0, "pushes": 0}
+
+        def transport(method, url, headers, body, timeout):
+            if "operations?select=seq" in url:
+                calls["heads"] += 1
+                return 200, [] if calls["heads"] == 1 else [{"seq": 20}]
+            if "/rpc/push_operations" in url:
+                calls["pushes"] += 1
+                if calls["pushes"] == 1:
+                    return 200, {
+                        "accepted": [],
+                        "duplicate": [],
+                        "failed": [{
+                            "op_id": "pending-op",
+                            "error": "duplicate key value violates unique constraint "
+                                     "operations_branch_id_seq_key",
+                        }],
+                    }
+                op_ids = [item["op_id"] for item in body.get("p_operations", [])]
+                return 200, {"accepted": op_ids, "duplicate": [], "failed": []}
+            return 200, []
+
+        client = self._client(self.operation, transport)
+
+        result = client.push()
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["accepted"], 1)
+        self.assertEqual(result["sent"], 2)
+        self.assertEqual(result["pending"], 0)
+        self.assertEqual(calls["pushes"], 2)
+        seqs = {
+            row[0]: int(row[1])
+            for row in self.connection.execute(
+                "SELECT op_id, seq FROM op_intents"
+            ).fetchall()
+        }
+        self.assertEqual(seqs["pending-op"], 21)
+        self.assertEqual(seqs["synced-op"], 5)
+        journal_seqs = {
+            row[0]: int(row[1])
+            for row in self.connection.execute(
+                "SELECT op_id, seq FROM op_journal"
+            ).fetchall()
+        }
+        self.assertEqual(journal_seqs["pending-op"], 21)
+        self.assertEqual(journal_seqs["synced-op"], 5)
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT sync_state FROM op_intents WHERE op_id = 'pending-op'"
+            ).fetchone()[0],
+            "synced",
+        )
+        reasons = {item["reason"] for item in client.conflict_log()}
+        self.assertIn("push sequence conflict", reasons)
+        self.assertIn("branch sequence rebased", reasons)
 
 
 class BackupTests(unittest.TestCase):

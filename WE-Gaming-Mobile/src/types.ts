@@ -85,4 +85,6 @@ export type SyncSummary = {
   last_pull_at: string | null
   error?: string
   warning?: string
+  conflicts?: number
+  last_conflict?: string
 }

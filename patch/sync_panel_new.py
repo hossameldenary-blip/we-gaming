@@ -113,6 +113,14 @@ class SyncPanel(QWidget):
         self.waiting_box.setVisible(False)
         outer.addWidget(self.waiting_box)
 
+        self.conflict_box = QGroupBox("تعارضات مسجلة", self)
+        conflict_layout = QVBoxLayout(self.conflict_box)
+        self.conflict_label = QLabel("", self.conflict_box)
+        self.conflict_label.setWordWrap(True)
+        conflict_layout.addWidget(self.conflict_label)
+        self.conflict_box.setVisible(False)
+        outer.addWidget(self.conflict_box)
+
         self.advanced_toggle = QPushButton("متقدم", self)
         self.advanced_toggle.setCheckable(True)
         self.advanced_toggle.toggled.connect(
@@ -194,6 +202,13 @@ class SyncPanel(QWidget):
             for item in waiting[:10]
         ))
         self.waiting_box.setVisible(bool(waiting))
+        conflicts = status.get("conflicts") or []
+        self.conflict_label.setText("\n".join(
+            f"{item.get('detected_at', '')} · {item.get('reason', '')} · "
+            f"{item.get('entity', '')} {item.get('entity_id', '')}".strip()
+            for item in conflicts[:10]
+        ))
+        self.conflict_box.setVisible(bool(conflicts))
         busy = self._worker is not None
         self.link_button.setText("إعادة الربط" if online else "أدخل كود الربط")
         self.link_button.setEnabled(not busy)

@@ -1,7 +1,7 @@
 import {
   applyPulledOperations, countPendingOperations, getIdentity, getMeta,
-  getQueuedOperations, removeAcceptedOperations, saveSyncMetrics, setMeta,
-  setOperationError,
+  getQueuedOperations, recordConflict, removeAcceptedOperations, saveSyncMetrics,
+  setMeta, setOperationError,
 } from './localDb'
 import { assignCloudSequence, isSequenceConflict, pushableOperations } from './operationFactory'
 import { isSupportedEntity } from './entities'
@@ -93,6 +93,7 @@ async function pushReadyOperations(identity: Identity): Promise<number> {
         ...(unreported.length ? [`No result returned for ${unreported.map((item) => item.op_id).join(', ')}`] : []),
       ].join(' | ')
       if (attempt === 0 && isSequenceConflict(failedText)) {
+        await recordConflict('تعارض ترتيب مع جهاز آخر أثناء رفع العمليات', failedText)
         const finished = new Set(completed)
         batch = batch.filter((operation) => !finished.has(operation.op_id))
         continue
@@ -103,7 +104,10 @@ async function pushReadyOperations(identity: Identity): Promise<number> {
       throw new Error(failedText)
     } catch (error) {
       const message = explainCloudError(error)
-      if (attempt === 0 && isSequenceConflict(message)) continue
+      if (attempt === 0 && isSequenceConflict(message)) {
+        await recordConflict('تعارض ترتيب مع جهاز آخر أثناء رفع العمليات', message)
+        continue
+      }
       await setOperationError(batch.map((operation) => operation.op_id), message)
       throw error
     }
@@ -243,6 +247,7 @@ async function runSyncNow(fullPull = false): Promise<SyncSummary> {
   }
 
   const pending = await countPendingOperations()
+  const conflicts = Number(await getMeta<number>('conflict_count') ?? 0)
   const completed = !errorTextValue
   const summary: SyncSummary = {
     ok: completed,
@@ -253,6 +258,9 @@ async function runSyncNow(fullPull = false): Promise<SyncSummary> {
     last_push_at: await getMeta<string>('last_push_at'),
     last_pull_at: await getMeta<string>('last_pull_at'),
     ...(errorTextValue ? { error: errorTextValue } : {}),
+    ...(conflicts > 0
+      ? { conflicts, last_conflict: await getMeta<string>('last_conflict') ?? undefined }
+      : {}),
     ...(await getMeta<string>('last_pull_warning')
       ? { warning: await getMeta<string>('last_pull_warning') ?? undefined } : {}),
   }
@@ -283,6 +291,7 @@ export async function readSyncSummary(): Promise<SyncSummary | null> {
   const lastPush = await getMeta<string>('last_push_at')
   const lastPull = await getMeta<string>('last_pull_at')
   const pending = await countPendingOperations()
+  const conflicts = Number(await getMeta<number>('conflict_count') ?? 0)
   return {
     ok: Boolean(await getMeta<boolean>('last_sync_ok')),
     pushed: 0,
@@ -292,6 +301,9 @@ export async function readSyncSummary(): Promise<SyncSummary | null> {
     last_push_at: lastPush,
     last_pull_at: lastPull,
     error: await getMeta<string>('last_error') ?? undefined,
+    ...(conflicts > 0
+      ? { conflicts, last_conflict: await getMeta<string>('last_conflict') ?? undefined }
+      : {}),
     warning: await getMeta<string>('last_pull_warning') ?? undefined,
   }
 }

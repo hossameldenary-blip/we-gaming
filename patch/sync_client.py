@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import sys
 import threading
@@ -98,6 +99,10 @@ _DEBUG_LOG_LOCK = threading.Lock()
 _DEBUG_LOG_TARGETS: dict[int, tuple[object, str]] = {}
 _ACTIVE_CLIENTS: dict[int, object] = {}
 ACTIVATE_PATH = "/rest/v1/rpc/activate_device"
+_SEQUENCE_CONFLICT = re.compile(
+    r"(?:sequence|seq|تسلسل).{0,32}(?:used|duplicate|مستخدم|مكرر)|unique.*seq",
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 def active_client_for(db):
@@ -439,6 +444,7 @@ class SyncClient:
             "binding_label": "Online" if self.activated else "غير مربوط",
             "skipped": self.skipped_operations(),
             "waiting": self.waiting_operations(),
+            "conflicts": self.conflict_log(),
             "running": bool(self._thread and self._thread.is_alive()),
             "interval_seconds": int(self.config.get("interval_seconds") or 120),
             "project": str(self.config.get("project_url") or ""),
@@ -479,6 +485,15 @@ class SyncClient:
             )
         except Exception as exc:  # noqa: BLE001
             _log("could not read waiting remote operations:", exc, db=self.db)
+            return []
+
+    def conflict_log(self, limit: int = 20) -> list[dict]:
+        try:
+            return _remote_apply_module().conflicts(
+                self.db, self.meta("branch_id") or None, limit
+            )
+        except Exception as exc:  # noqa: BLE001
+            _log("could not read conflict log:", exc, db=self.db)
             return []
 
     # ---------------- HTTP ----------------
@@ -775,21 +790,43 @@ class SyncClient:
             if head <= 0:
                 return 0
             _load_oplog()
+            pending = "status = 'applied' AND COALESCE(sync_state, '') <> 'synced'"
             row = self.db._conn.execute(
-                "SELECT COALESCE(MIN(seq), 0) FROM op_intents"
+                f"SELECT COALESCE(MIN(seq), 0) FROM op_intents WHERE {pending}"
             ).fetchone()
             lowest = int(row[0] or 0)
             if lowest <= 0 or lowest > head:
                 return 0
             shift = head - lowest + 1
             # على مرتين عشان الفرادة على (tenant, branch, seq) متتكسرش في النص
-            self.db._conn.execute("UPDATE op_intents SET seq = seq + 1000000")
             self.db._conn.execute(
-                "UPDATE op_intents SET seq = seq - 1000000 + ?", (shift,))
+                f"UPDATE op_intents SET seq = seq + 1000000 WHERE {pending}"
+            )
+            self.db._conn.execute(
+                f"UPDATE op_intents SET seq = seq - 1000000 + ? WHERE {pending}",
+                (shift,),
+            )
+            # سجل التغيير لازم يتحرك مع النية، وإلا مقارنة التعارض بقت بأرقام قديمة.
+            self.db._conn.execute(
+                f"UPDATE op_journal SET seq = seq + ? "
+                f"WHERE op_id IN (SELECT op_id FROM op_intents WHERE {pending})",
+                (shift,),
+            )
             self.db._conn.commit()
         except Exception as exc:  # noqa: BLE001
             _log("align_seq failed: " + _exception_summary(exc), db=self.db)
             return 0
+        try:
+            _remote_apply_module().record_conflict(
+                self.db,
+                "branch sequence rebased",
+                local_seq=lowest,
+                remote_seq=head,
+                kind="rebase",
+                detail=f"shifted pending operations by {shift}",
+            )
+        except Exception as exc:  # noqa: BLE001 — السجل مش يوقف المزامنة
+            _log("could not record rebase conflict:", exc, db=self.db)
         return shift
 
     # ---------------- الطابور ----------------
@@ -841,8 +878,17 @@ class SyncClient:
             })
         return operations
 
+    def _record_push_conflict(self, detail: str) -> None:
+        try:
+            _remote_apply_module().record_conflict(
+                self.db, "push sequence conflict", kind="push",
+                detail=detail,
+            )
+        except Exception as exc:  # noqa: BLE001 — السجل مش يوقف المزامنة
+            _log("could not record push conflict:", exc, db=self.db)
+
     def push(self, limit: int | None = None) -> dict:
-        """دفعة واحدة للسحابة. بيرجع تقرير مفصّل."""
+        """دفعة واحدة للسحابة. عند تعارض التسلسل: يسجل التعارض ويعيد الترتيب ويحاول تاني."""
         if not self.configured:
             raise NotConfigured("الإعدادات ناقصة (الرابط أو المفتاح).")
 
@@ -851,45 +897,69 @@ class SyncClient:
         self.ensure_token()
         self.align_seq()
 
-        operations = self.pending_ops(limit)
-        if not operations:
-            self.set_meta("last_push_at", _now())
-            self.set_meta("last_error", "")
-            return {"ok": True, "sent": 0, "accepted": 0, "duplicate": 0,
-                    "failed": [], "pending": 0}
+        totals = {"sent": 0, "accepted": 0, "duplicate": 0}
+        for attempt in range(2):
+            operations = self.pending_ops(limit)
+            if not operations:
+                break
+            totals["sent"] += len(operations)
 
-        status, payload = self._call_with_auth_recovery(
-            "/rest/v1/rpc/push_operations", {"p_operations": operations}
-        )
-        if status not in (200, 201, 204) or not isinstance(payload, dict):
-            raise SyncError("السحابة رفضت الدفعة. " + self._error_text(status, payload))
+            status, payload = self._call_with_auth_recovery(
+                "/rest/v1/rpc/push_operations", {"p_operations": operations}
+            )
+            if status not in (200, 201, 204) or not isinstance(payload, dict):
+                detail = self._error_text(status, payload)
+                if attempt == 0 and _SEQUENCE_CONFLICT.search(detail):
+                    self._record_push_conflict(detail)
+                    self.align_seq()
+                    continue
+                raise SyncError("السحابة رفضت الدفعة. " + detail)
 
-        accepted = [str(value) for value in (payload.get("accepted") or [])]
-        duplicate = [str(value) for value in (payload.get("duplicate") or [])]
-        failed = payload.get("failed") or []
+            accepted = [str(value) for value in (payload.get("accepted") or [])]
+            duplicate = [str(value) for value in (payload.get("duplicate") or [])]
+            failed = payload.get("failed") or []
 
-        done = accepted + duplicate
-        if done and oplog:
-            oplog.mark_synced(self.db, done)
+            done = accepted + duplicate
+            if done and oplog:
+                oplog.mark_synced(self.db, done)
+            totals["accepted"] += len(accepted)
+            totals["duplicate"] += len(duplicate)
 
-        errors = []
-        for item in failed:
-            if isinstance(item, dict):
-                errors.append(f"{item.get('op_id')}: {item.get('error')}")
-            else:
-                errors.append(str(item))
+            errors = []
+            for item in failed:
+                if isinstance(item, dict):
+                    errors.append(f"{item.get('op_id')}: {item.get('error')}")
+                else:
+                    errors.append(str(item))
 
-        self.set_meta("last_error", " | ".join(errors))
-        if not errors:
-            self.set_meta("last_push_at", _now())
+            if errors and attempt == 0 and _SEQUENCE_CONFLICT.search(" | ".join(errors)):
+                self._record_push_conflict(" | ".join(errors))
+                self.align_seq()
+                continue
 
+            self.set_meta("last_error", " | ".join(errors))
+            if not errors:
+                self.set_meta("last_push_at", _now())
+
+            return {
+                "ok": not errors,
+                "sent": totals["sent"],
+                "accepted": totals["accepted"],
+                "duplicate": totals["duplicate"],
+                "failed": failed,
+                "errors": errors,
+                "pending": self.pending_count(),
+            }
+
+        self.set_meta("last_error", "")
+        self.set_meta("last_push_at", _now())
         return {
-            "ok": not errors,
-            "sent": len(operations),
-            "accepted": len(accepted),
-            "duplicate": len(duplicate),
-            "failed": failed,
-            "errors": errors,
+            "ok": True,
+            "sent": totals["sent"],
+            "accepted": totals["accepted"],
+            "duplicate": totals["duplicate"],
+            "failed": [],
+            "errors": [],
             "pending": self.pending_count(),
         }
 

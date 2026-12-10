@@ -1614,6 +1614,11 @@ function SettingsScreen({
         <SettingsRow label="آخر pull" value={`${formatTime(summary?.last_pull_at)} · ${formatNumber(summary?.pulled ?? 0, 0)} عملية`} />
         <SettingsRow label="المنتظر" value={formatNumber(pendingCount, 0)} />
         {summary?.warning && <p className="blocked-hint">{summary.warning}</p>}
+        {(summary?.conflicts ?? 0) > 0 && (
+          <p className="blocked-hint">
+            تعارضات مسجلة: {formatNumber(summary?.conflicts ?? 0, 0)} — آخرها: {summary?.last_conflict}
+          </p>
+        )}
         <p className="form-note">أول ما تفتح الصفحة أو ترجع للتطبيق، بيتسحب كل الجديد من السحابة تلقائيًا — مش محتاج تمسح بيانات الموقع.</p>
         <div className="button-pair">
           <button className="primary-button full-button" onClick={onSync} disabled={busy}>
