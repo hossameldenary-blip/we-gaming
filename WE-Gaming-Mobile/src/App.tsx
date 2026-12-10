@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowDownLeft, Bell, Boxes, Calculator, Check, ChevronLeft, CircleDollarSign,
   Clock3, Coins, Gamepad2, Home, LogOut, Minus, Package, Plus, ReceiptText, RefreshCw,
@@ -203,10 +203,6 @@ export default function App() {
     ])
     setData({ rows, events, queued })
     if (syncSummary) setSummary(syncSummary)
-    const savedScale = await getMeta<number>('font_scale')
-    if (savedScale) setFontScale(savedScale)
-    const savedDark = await getMeta<boolean>('dark_mode')
-    if (savedDark !== null) setDarkMode(savedDark)
     const savedLocation = await getMeta<string>('branch_location')
     if (savedLocation !== null) setBranchLocation(String(savedLocation))
   }, [])
@@ -248,8 +244,15 @@ export default function App() {
     void (async () => {
       try {
         await openLocalDatabase()
-        const [savedIdentity, storedSummary] = await Promise.all([getIdentity(), readSyncSummary()])
+        const [savedIdentity, storedSummary, savedScale, savedDark] = await Promise.all([
+          getIdentity(),
+          readSyncSummary(),
+          getMeta<number>('font_scale'),
+          getMeta<boolean>('dark_mode'),
+        ])
         if (!active) return
+        if (typeof savedScale === 'number' && savedScale > 0) setFontScale(savedScale)
+        if (typeof savedDark === 'boolean') setDarkMode(savedDark)
         setIdentity(savedIdentity)
         if (storedSummary) {
           setSummary(storedSummary)
@@ -314,7 +317,8 @@ export default function App() {
     }
   }, [performSync])
 
-  useEffect(() => {
+  // الثيم بيتطبّق على متغيرات CSS قبل الرسم، من غير إعادة بناء أي شاشة.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'
     document.documentElement.style.setProperty('--font-scale', String(fontScale))
   }, [darkMode, fontScale])
@@ -636,10 +640,11 @@ export default function App() {
     }
   }
 
-  async function updateDisplay(key: 'font_scale' | 'dark_mode', value: number | boolean) {
-    await saveSyncMetrics({ [key]: value })
+  function updateDisplay(key: 'font_scale' | 'dark_mode', value: number | boolean) {
+    // العرض يتغيّر فورًا؛ الحفظ في الخلفية عشان ما يعلّقش الواجهة ورا قاعدة البيانات.
     if (key === 'font_scale') setFontScale(Number(value))
     else setDarkMode(Boolean(value))
+    void saveSyncMetrics({ [key]: value }).catch(() => {})
   }
 
   async function saveBranchLocation(value: string) {
