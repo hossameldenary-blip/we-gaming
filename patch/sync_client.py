@@ -1188,8 +1188,11 @@ class SyncClient:
                 return
 
             try:
-                # أول محاولة بعد شوية ثواني، عشان ما نعطلش فتح البرنامج
-                if self._stop.wait(5):
+                # أول محاولة بعد شوية ثواني، عشان ما نعطلش فتح البرنامج،
+                # وأي عملية بتحصل في الفترة دي بتوقّظها فورًا.
+                self._wake_event.wait(5)
+                self._wake_event.clear()
+                if self._stop.is_set():
                     return
                 while not self._stop.is_set():
                     worker_client.run_once()

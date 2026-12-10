@@ -578,5 +578,22 @@ class EmptyPullTests(SyncDbMixin, unittest.TestCase):
             client.pull()
 
 
+class OplogWakeTests(unittest.TestCase):
+    def test_operation_wakes_sync_after_finish(self):
+        from patch import oplog
+
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        db = type("DB", (), {"_conn": connection})()
+        try:
+            oplog.ensure_schema(db, force=True)
+            with mock.patch.object(oplog, "_wake_sync") as wake:
+                with oplog.operation(db, "unit_test"):
+                    pass
+            wake.assert_called_once_with(db)
+        finally:
+            connection.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

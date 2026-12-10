@@ -461,11 +461,13 @@ def operation(db, kind: str, payload=None, user=None, device_id=None, **kwargs):
             # لو التغيير حصل فعلًا ووقع بعديه، السجل بيقول كده: نعلّمها applied
             if journal_count(db, op.op_id):
                 finish(db, op, {"recovered": True})
+                _wake_sync(db)
             else:
                 fail(db, op, f"{type(exc).__name__}: {exc}")
             raise
         else:
             finish(db, op)
+            _wake_sync(db)
 
 
 def record_change(db, kind: str, entity: str, entity_id, action: str,
