@@ -36,6 +36,26 @@ from .theme import show_error
 _CAIRO_LOADED = False
 
 
+# Make hossgaming.db.parse_iso tolerant of the space separator so a row stored
+# as 'YYYY-MM-DD HH:MM:SS' cannot crash the refresh path. login loads early.
+try:
+    from . import db as _dbmod_login
+
+    _orig_parse_iso_login = _dbmod_login.parse_iso
+
+    def _tolerant_parse_iso_login(value):
+        if isinstance(value, str) and " " in value and "T" not in value:
+            value = value.replace(" ", "T", 1)
+        return _orig_parse_iso_login(value)
+
+    _dbmod_login.parse_iso = _tolerant_parse_iso_login
+    _st = sys.modules.get("hossgaming.sessiontime")
+    if _st is not None and hasattr(_st, "parse_iso"):
+        _st.parse_iso = _tolerant_parse_iso_login
+except Exception:
+    pass
+
+
 def _ensure_cairo_fonts() -> str:
     """Load bundled Cairo Regular & Bold fonts at startup on Windows."""
     global _CAIRO_LOADED

@@ -28,6 +28,28 @@ from PySide6.QtWidgets import QApplication
 ICON_IDLE = theme_constants.MUTED
 ICON_ACTIVE = theme_constants.ACCENT
 ICON_HOT = "#F8FAFC"
+
+# Make hossgaming.db.parse_iso tolerant of the space separator so a row stored
+# as 'YYYY-MM-DD HH:MM:SS' (instead of 'YYYY-MM-DDTHH:MM:SS') cannot crash
+# the refresh path. Patch at import time because this module loads early.
+try:
+    from . import db as _dbmod
+
+    _orig_parse_iso = _dbmod.parse_iso
+
+    def _tolerant_parse_iso(value):
+        if isinstance(value, str) and " " in value and "T" not in value:
+            value = value.replace(" ", "T", 1)
+        return _orig_parse_iso(value)
+
+    _dbmod.parse_iso = _tolerant_parse_iso
+    # sessiontime binds parse_iso by name at its own import time; if it is
+    # already loaded, patch it too.
+    _st = sys.modules.get("hossgaming.sessiontime")
+    if _st is not None and hasattr(_st, "parse_iso"):
+        _st.parse_iso = _tolerant_parse_iso
+except Exception:
+    pass
 ICON_SIZE = 20
 TOPBAR_BUTTON_H = 30  # الكبسولات النصية في الشريط العلوي
 TOPBAR_CHIP_H = 26  # الشارين (المالك / إيراد اليوم)
