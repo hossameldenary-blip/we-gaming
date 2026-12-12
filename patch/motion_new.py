@@ -93,12 +93,12 @@ class MotionCard(QFrame):
         self.page = page
         self.setObjectName(CARD_OBJECT)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 14)
-        layout.setSpacing(8)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
 
         heading = QLabel(SECTION_TITLE, self)
         heading.setObjectName("MotionSettingsTitle")
-        heading.setStyleSheet("font-weight:800;")
+        heading.setStyleSheet("font-size:15px;font-weight:700;")
         layout.addWidget(heading)
 
         intro = QLabel(INTRO, self)

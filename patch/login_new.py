@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+from . import theme_constants
+
+from . import theme
+
+import ctypes
 import json
 import os
+import sys
 import traceback
 from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -24,6 +31,61 @@ from . import APP_NAME
 from .auth import UserContext
 from .db import Database, DatabaseError
 from .theme import show_error
+
+
+_CAIRO_LOADED = False
+
+
+def _ensure_cairo_fonts() -> str:
+    """Load bundled Cairo Regular & Bold fonts at startup on Windows."""
+    global _CAIRO_LOADED
+    if not _CAIRO_LOADED:
+        font_dirs = [
+            Path(sys.executable).parent / "_internal" / "hossgaming" / "assets" / "fonts",
+            Path(__file__).parent / "assets" / "fonts",
+        ]
+        bundle = getattr(sys, "_MEIPASS", None)
+        if bundle:
+            font_dirs.insert(1, Path(bundle) / "hossgaming" / "assets" / "fonts")
+        override = os.environ.get("WEGAMING_ASSETS")
+        if override:
+            font_dirs.insert(0, Path(override) / "fonts")
+
+        loaded_paths: set[str] = set()
+        for font_name in ("Cairo-Regular.ttf", "Cairo-Bold.ttf"):
+            for folder in font_dirs:
+                candidate = folder / font_name
+                if not candidate.is_file():
+                    continue
+                resolved = str(candidate.resolve())
+                if resolved in loaded_paths:
+                    break
+                loaded_paths.add(resolved)
+                if sys.platform == "win32":
+                    try:
+                        gdi32 = ctypes.windll.gdi32
+                        gdi32.AddFontResourceExW.argtypes = [
+                            ctypes.c_wchar_p,
+                            ctypes.c_uint,
+                            ctypes.c_void_p,
+                        ]
+                        gdi32.AddFontResourceExW.restype = ctypes.c_int
+                        gdi32.AddFontResourceExW(resolved, 0x10, None)
+                    except Exception:
+                        pass
+                try:
+                    if QApplication.instance() is not None:
+                        QFontDatabase.addApplicationFont(resolved)
+                except Exception:
+                    pass
+                break
+        _CAIRO_LOADED = True
+    app = QApplication.instance()
+    if app is not None:
+        font = QFont("Cairo")
+        font.setPixelSize(13)
+        app.setFont(font)
+    return "Cairo"
 
 
 def _write_sync_startup_failure(db, exc) -> None:
@@ -137,6 +199,12 @@ def _install_addons() -> None:
     from . import premium
 
     premium.install()
+    try:
+        from . import debts
+
+        debts.install()
+    except Exception:
+        pass
     from . import inventory_devices
 
     inventory_devices.install()
@@ -198,6 +266,26 @@ def _install_addons() -> None:
         branchloc.install()
     except Exception:
         pass
+    # زرار «حجز» على كارت الأوضة: نفس نداء «بدء» بالظبط + وقت بداية مختار.
+    try:
+        from . import bookflow
+
+        bookflow.install()
+    except Exception:
+        pass
+    try:
+        from . import bookings
+
+        bookings.install()
+    except Exception:
+        pass
+    # سائق لقطات الشاشة — الموديول ده مش موجود في نسخ المستخدمين.
+    try:
+        from . import bookshot
+
+        bookshot.install()
+    except Exception:
+        pass
 
 
 def _saved_theme_mode(db) -> str:
@@ -229,24 +317,24 @@ def _restore_saved_theme(db) -> None:
 
 
 GLASS_DARK = {
-    "card": "rgba(8, 13, 26, 0.80)",
-    "edge": "rgba(59, 130, 246, 0.42)",
-    "glow": (37, 99, 235, 96),
-    "hero_a": "#1d4ed8",
-    "hero_b": "#1e1b4b",
-    "hero_edge": "rgba(96, 165, 250, 0.55)",
-    "field": "rgba(255, 255, 255, 0.045)",
-    "field_focus": "rgba(255, 255, 255, 0.09)",
-    "field_line": "rgba(148, 180, 235, 0.20)",
-    "accent": "#3b82f6",
-    "primary_a": "#2563eb",
-    "primary_b": "#4338ca",
-    "text": "#f8fafc",
-    "label": "#cfe0f7",
-    "muted": "#8fa6c4",
-    "footer": "#7d92b0",
-    "chip": "rgba(255, 255, 255, 0.10)",
-    "pill_text": "#e8f0ff",
+    "card": theme_constants.CARD,
+    "edge": "#2A3150",
+    "glow": (108, 92, 231, 72),
+    "hero_a": theme_constants.ACCENT,
+    "hero_b": "#4B3EC4",
+    "hero_edge": "rgba(108, 92, 231, 0.55)",
+    "field": theme_constants.BG,
+    "field_focus": "#14182B",
+    "field_line": "#2A3150",
+    "accent": theme_constants.ACCENT,
+    "primary_a": theme_constants.ACCENT,
+    "primary_b": "#5848D6",
+    "text": "#F8FAFC",
+    "label": "#E2E8F0",
+    "muted": theme_constants.MUTED,
+    "footer": theme_constants.MUTED,
+    "chip": "rgba(108, 92, 231, 0.16)",
+    "pill_text": "#F8FAFC",
 }
 
 GLASS_LIGHT = {
@@ -273,13 +361,16 @@ GLASS_LIGHT = {
 
 def _glass_stylesheet(g: dict) -> str:
     return f"""
+* {{
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+}}
 QDialog#LoginDialog {{
     background-color: transparent;
 }}
 QFrame#LoginCard {{
     background-color: {g["card"]};
     border: 1px solid {g["edge"]};
-    border-radius: 30px;
+    border-radius: 14px;
 }}
 QFrame#LoginTopBar {{
     background-color: transparent;
@@ -289,30 +380,29 @@ QFrame#LoginHero {{
     background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1,
         stop:0 {g["hero_a"]}, stop:1 {g["hero_b"]});
     border: 1px solid {g["hero_edge"]};
-    border-radius: 22px;
+    border-radius: 14px;
 }}
 QLabel#LoginAvatar {{
     background-color: rgba(255, 255, 255, 0.16);
     border: 1px solid rgba(255, 255, 255, 0.28);
-    border-radius: 16px;
+    border-radius: 14px;
     color: #ffffff;
-    font-size: 17px;
-    font-weight: 900;
-    letter-spacing: 0.5px;
+    font-size: 15px;
+    font-weight: 700;
 }}
 QLabel#LoginBrand {{
     background-color: transparent;
     border: none;
     color: #ffffff;
-    font-size: 24px;
-    font-weight: 900;
+    font-size: 22px;
+    font-weight: 700;
 }}
 QLabel#LoginBrandHint {{
     background-color: transparent;
     border: none;
-    color: rgba(255, 255, 255, 0.78);
-    font-size: 12px;
-    font-weight: 600;
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 13px;
+    font-weight: 400;
 }}
 QFrame#LoginRule {{
     background-color: {g["edge"]};
@@ -324,55 +414,54 @@ QLabel#LoginTitle {{
     background-color: transparent;
     border: none;
     color: {g["text"]};
-    font-size: 20px;
-    font-weight: 900;
+    font-size: 22px;
+    font-weight: 700;
 }}
 QLabel#LoginHint {{
     background-color: transparent;
     border: none;
     color: {g["muted"]};
-    font-size: 12px;
+    font-size: 13px;
 }}
 QLabel#LoginFieldLabel {{
     background-color: transparent;
     border: none;
     color: {g["label"]};
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
 }}
 QLabel#LoginFooter {{
     background-color: transparent;
     border: none;
     color: {g["footer"]};
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.9px;
+    font-size: 13px;
+    font-weight: 400;
 }}
-QLineEdit#LoginUsername, QLineEdit#LoginPassword {{
+QLineEdit#LoginUsername, QLineEdit#LoginPassword, QLineEdit#LoginDisplay, QLineEdit#LoginConfirm {{
     background-color: {g["field"]};
     border: 1px solid {g["field_line"]};
-    border-radius: 15px;
+    border-radius: 14px;
     padding: 9px 14px;
     color: {g["text"]};
-    font-size: 14px;
+    font-size: 13px;
     min-height: 22px;
     selection-background-color: {g["primary_a"]};
     selection-color: #ffffff;
 }}
-QLineEdit#LoginUsername:focus, QLineEdit#LoginPassword:focus {{
+QLineEdit#LoginUsername:focus, QLineEdit#LoginPassword:focus, QLineEdit#LoginDisplay:focus, QLineEdit#LoginConfirm:focus {{
     background-color: {g["field_focus"]};
     border: 1px solid {g["accent"]};
 }}
 QPushButton#LoginLangPill {{
     background-color: transparent;
     border: 1px solid transparent;
-    border-radius: 13px;
+    border-radius: 12px;
     padding: 0 12px;
     min-height: 30px;
     max-height: 30px;
     color: {g["muted"]};
-    font-size: 12px;
-    font-weight: 800;
+    font-size: 13px;
+    font-weight: 700;
 }}
 QPushButton#LoginLangPill:hover {{
     color: {g["pill_text"]};
@@ -386,10 +475,10 @@ QPushButton#LoginLangPill[active="true"] {{
 QPushButton#LoginPasswordToggle {{
     background-color: {g["field"]};
     border: 1px solid {g["field_line"]};
-    border-radius: 15px;
+    border-radius: 14px;
     padding: 0;
-    min-width: 62px;
-    max-width: 62px;
+    min-width: 64px;
+    max-width: 64px;
     min-height: 44px;
     max-height: 44px;
     color: {g["label"]};
@@ -403,33 +492,30 @@ QPushButton#LoginPasswordToggle:checked {{
     color: {g["text"]};
 }}
 QPushButton#LoginSubmit {{
-    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-        stop:0 {g["primary_a"]}, stop:1 {g["primary_b"]});
+    background-color: {g["primary_a"]};
     border: none;
-    border-radius: 16px;
+    border-radius: 14px;
     padding: 0;
     min-height: 48px;
     max-height: 48px;
     color: #ffffff;
-    font-size: 15px;
-    font-weight: 900;
-    letter-spacing: 0.3px;
+    font-size: 13px;
+    font-weight: 700;
 }}
 QPushButton#LoginSubmit:hover {{
-    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-        stop:0 {g["primary_b"]}, stop:1 {g["primary_a"]});
+    background-color: {g["primary_b"]};
 }}
 QPushButton#LoginTopButton {{
     background-color: transparent;
     border: 1px solid transparent;
-    border-radius: 16px;
+    border-radius: 12px;
     padding: 0;
     min-width: 32px;
     max-width: 32px;
     min-height: 32px;
     max-height: 32px;
     color: {g["muted"]};
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 700;
 }}
 QPushButton#LoginTopButton:hover {{
@@ -443,6 +529,7 @@ QPushButton#LoginTopButton:hover {{
 class LoginDialog(QDialog):
     def __init__(self, db: Database, parent=None) -> None:
         super().__init__(parent)
+        _ensure_cairo_fonts()
         # every app module is imported by now, so the glass shell can hook them
         _install_addons()
         self.db = db
@@ -462,13 +549,19 @@ class LoginDialog(QDialog):
             from . import oplog
 
             oplog.ensure_schema(db)
+            try:
+                oplog.publish_branch_settings(db)
+                oplog.publish_missing_rows(db)
+            except Exception:
+                pass
             sync_client_module.log_debug(db, "oplog.ensure_schema succeeded")
             if not os.path.exists(config_path):
                 sync_client_module.save_config(
                     dict(sync_client_module.DEFAULT_CONFIG), db=db
                 )
             _sync = sync_client_module.SyncClient(db)
-            if _sync.config.get("enabled"):
+            # لو المستخدم طفى مفتاح الاتصال، ما بنبدأش مزامنة عند الفتح.
+            if _sync.config.get("enabled") and _sync.config.get("online", True):
                 sync_stage = "activate"
                 activation_result = _sync.activate()
                 sync_client_module.log_debug(
@@ -856,6 +949,12 @@ class LoginDialog(QDialog):
         try:
             self.user = self.db.authenticate(self.user_edit.text(), self.pass_edit.text())
             self.accept()
+            try:
+                from . import bookings
+
+                bookings.attach_later()
+            except Exception:
+                pass
         except DatabaseError as extra:
             self._report(str(extra))
 
@@ -880,6 +979,12 @@ class LoginDialog(QDialog):
             return
         self._first_run = False
         self.accept()
+        try:
+            from . import bookings
+
+            bookings.attach_later()
+        except Exception:
+            pass
 
     def _report(self, message: str) -> None:
         if self._language == "en":

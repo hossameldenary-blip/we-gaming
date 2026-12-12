@@ -1,20 +1,42 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowDownLeft, Bell, Boxes, Calculator, Check, ChevronLeft, CircleDollarSign,
-  Clock3, Coins, Gamepad2, Home, LogOut, Minus, Package, Plus, ReceiptText, RefreshCw,
-  Settings2, ShieldCheck, Smartphone, Table2, Timer, Users, Wallet, Wifi, WifiOff, X,
+  Clock3, Coins, CreditCard, Gamepad2, Home, Lock, LogOut, Minus, Package, Plus,
+  ReceiptText, RefreshCw, Settings2, ShieldCheck, Smartphone, Table2, Timer,
+  Unlock, UserPlus, Users, Wallet, Wifi, WifiOff, X, CalendarClock, CheckCircle2,
+  XCircle, Phone, Send, BadgeCheck, Ban, ArrowRight,
 } from 'lucide-react'
 import { activateDevice, explainCloudError, supabase, supabaseReady } from './supabase'
 import {
   clearLocalDatabase, enqueueOperation, getIdentity, getLocalEvents, getMeta, getMirrorRows,
-  getQueuedOperations, openLocalDatabase, saveSyncMetrics, setMeta, updateQueuedOperation,
+  getQueuedOperations, openLocalDatabase, saveIdentity, saveSyncMetrics, setMeta, updateQueuedOperation,
 } from './localDb'
+import { checkForAppUpdate } from './appUpdate'
+import {
+  clearDraftUsername, readDraftUsername, readStoredSession, writeDraftUsername, writeStoredSession,
+} from './sessionStore'
+import { APP_VERSION, BUILD_ID } from './version'
 import { createOperation, offsetIso, rowChange, temporaryId } from './operationFactory'
 import { buildFinancialOperation, rebuildFinancialOperation } from './financialOps'
 import { deviceTabItemSnapshot, deviceTabSnapshot, productQuantitySnapshot, sessionSnapshot } from './snapshotFactory'
-import { readSyncSummary, runSync, testConnection } from './syncEngine'
+import { readSyncSummary, runSync, subscribeToBranch, testConnection } from './syncEngine'
+import { buildRoomAddOperation, buildRoomBookingOperation, buildRoomDeleteOperation } from './roomOps'
+import { buildTableCloseOperation, buildTableOpenOperation, buildTableOrderOperation } from './cafeOps'
 import {
-  cafeTableLabel, cafeTabTotal, currentCharge, elapsedSeconds, hallDeviceLabel,
+  buildCreditOperation, buildCustomerAddOperation, customerBalances, type CustomerBalance,
+} from './customerOps'
+import { roomsOf, type Room } from './rooms'
+import { newId } from './utils.ts'
+import { markWelcomeSeen, resolveWelcome } from './welcome'
+import { clearMode, readMode, saveMode, type AppMode } from './mode'
+import { buildBookingCancelOperation, buildBookingRequestOperation } from './bookingOps'
+import { customerQueueRows, refreshCustomerStatuses, syncCustomerQueue, type QueuedBooking } from './bookingQueue'
+import {
+  branchBookingRequests, fetchPublicRooms, readCachedRooms,
+  readCustomerProfile, saveCustomerProfile, type BookingRow, type CustomerProfile, type PublicRoom,
+} from './customer'
+import {
+  billableCharge, cafeTableLabel, cafeTabTotal, currentCharge, elapsedSeconds, hallDeviceLabel,
   isOpenSession, isOpenTab, isToday, itemsOfTab,
   openShiftOf, rowsOf, saleOfTab, sessionPayments, sessionTabTotal, shiftLedger,
   shiftOwner, SHIFT_REQUIRED, summarize,
@@ -22,8 +44,8 @@ import {
 } from './insights'
 import type { Entity, Identity, LocalEvent, MirrorRow, QueuedOperation, SyncSummary } from './types'
 
-type Tab = 'home' | 'sessions' | 'orders' | 'inventory' | 'reports' | 'settings'
-type Dialog = 'session' | 'order' | 'payment' | 'expense' | 'queue' | null
+type Tab = 'home' | 'sessions' | 'orders' | 'payments' | 'inventory' | 'reports' | 'settings'
+type Dialog = 'session' | 'order' | 'payment' | 'expense' | 'advance' | 'withdrawal' | 'balance_add' | 'balance_withdraw' | 'queue' | 'booking' | 'addRoom' | 'table_order' | 'customer_add' | 'credit_charge' | 'credit_payment' | null
 type Area = 'hall' | 'cafe'
 type ViewData = {
   rows: MirrorRow[]
@@ -35,6 +57,7 @@ const TABS: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'الرئيسية', icon: Home },
   { id: 'sessions', label: 'الجلسات', icon: Gamepad2 },
   { id: 'orders', label: 'الطلبات', icon: Package },
+  { id: 'payments', label: 'المدفوعات', icon: Wallet },
   { id: 'inventory', label: 'المخزون', icon: Boxes },
   { id: 'reports', label: 'التقارير', icon: ArrowDownLeft },
   { id: 'settings', label: 'الإعدادات', icon: Settings2 },
@@ -155,6 +178,7 @@ function movementLabel(kind: unknown): string {
   if (kind === 'sale') return 'مبيعات كافيه'
   if (kind === 'out') return 'مصروف'
   if (kind === 'in') return 'إيداع'
+  if (kind === 'withdraw') return 'سلفة / سحب'
   return String(kind ?? 'حركة')
 }
 
@@ -176,22 +200,44 @@ function normalizeRole(role: string): string {
 }
 
 export default function App() {
-  const [identity, setIdentity] = useState<Identity | null>(null)
+  const [mode, setMode] = useState<AppMode | null>(() => readMode())
+  const [identity, setIdentity] = useState<Identity | null>(() => readStoredSession()?.identity ?? null)
+  const [pendingBookings, setPendingBookings] = useState<BookingRow[]>([])
+  const [bookingMuted, setBookingMuted] = useState(false)
   const [data, setData] = useState<ViewData>(EMPTY_DATA)
   const [summary, setSummary] = useState<SyncSummary | null>(null)
   const [tab, setTab] = useState<Tab>('home')
   const [area, setArea] = useState<Area>('hall')
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [loading, setLoading] = useState(true)
+  const [bookingRoom, setBookingRoom] = useState<Room | null>(null)
+  const [bookingError, setBookingError] = useState('')
+  const [tableOrderTab, setTableOrderTab] = useState<Record<string, unknown> | null>(null)
+  const [creditCustomer, setCreditCustomer] = useState<CustomerBalance | null>(null)
+  const [syncedSettings, setSyncedSettings] = useState<Record<string, unknown>>({})
+  const [addRoomError, setAddRoomError] = useState('')
+  const [newRoomName, setNewRoomName] = useState('')
+  const [newRoomRate, setNewRoomRate] = useState('25')
+  const [loading, setLoading] = useState(() => readStoredSession() === null)
   const [busy, setBusy] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [activationCode, setActivationCode] = useState('')
+  const [userName, setUserName] = useState(() => {
+    const stored = readStoredSession()
+    return stored?.username || stored?.identity.username || readDraftUsername()
+  })
   const [fontScale, setFontScale] = useState(1)
   const [darkMode, setDarkMode] = useState(true)
+  const [minimumHour, setMinimumHour] = useState(true)
+  const [sessionAlerts, setSessionAlerts] = useState(() => localStorage.getItem('wg-session-alerts') !== 'off')
+  const [stockAlerts, setStockAlerts] = useState(() => localStorage.getItem('wg-stock-alerts') !== 'off')
+  const [dailySummary, setDailySummary] = useState(() => localStorage.getItem('wg-daily-summary-enabled') !== 'off')
+  const [lastCash, setLastCash] = useState<{ amount: number; note: string; at: number } | null>(null)
   const [branchLocation, setBranchLocation] = useState('')
   const [connectionText, setConnectionText] = useState('لم تتم المزامنة بعد')
+  // الترحيب بيتحدد مرة واحدة عند فتح التطبيق: أول مرة «مرحبا»، بعدها «مرحبا بك مرة أخرى».
+  const [welcome] = useState(() => resolveWelcome())
   const syncInFlight = useRef(false)
 
   const reload = useCallback(async () => {
@@ -203,11 +249,15 @@ export default function App() {
     ])
     setData({ rows, events, queued })
     if (syncSummary) setSummary(syncSummary)
-    const savedLocation = await getMeta<string>('branch_location')
+    const [savedLocation, savedSettings] = await Promise.all([
+      getMeta<string>('branch_location'),
+      getMeta<Record<string, unknown>>('branch_settings'),
+    ])
     if (savedLocation !== null) setBranchLocation(String(savedLocation))
+    if (savedSettings && typeof savedSettings === 'object') setSyncedSettings(savedSettings)
   }, [])
 
-  const performSync = useCallback(async (connectionTest = false, fullPull = false) => {
+  const performSync = useCallback(async (connectionTest = false, fullPull = false, manual = false) => {
     if (!navigator.onLine) {
       setConnectionText('غير متصل — محفوظ محليًا')
       return
@@ -216,13 +266,15 @@ export default function App() {
     syncInFlight.current = true
     setBusy(true)
     setError('')
+    if (manual) void checkForAppUpdate()
     try {
       if (!(await getIdentity())) return
       const result = connectionTest ? await testConnection() : await runSync(fullPull)
       setSummary(result)
+      const lastSync = result.last_sync_at ? formatTime(result.last_sync_at) : '—'
       const failureMessage = result.error ? friendlyError(result.error) : 'تعذر إكمال المزامنة.'
       setConnectionText(result.ok
-        ? `الاتصال بالسحابة تمام — ${result.pushed} push، ${result.pulled} pull`
+        ? `آخر مزامنة ${lastSync} — ${result.pushed} push، ${result.pulled} pull`
         : failureMessage)
       if (result.ok) setNotice(connectionTest ? 'الاتصال بالسحابة تمام.' : '')
       else if (/لا يوجد اتصال/.test(failureMessage)) setError('')
@@ -244,16 +296,25 @@ export default function App() {
     void (async () => {
       try {
         await openLocalDatabase()
-        const [savedIdentity, storedSummary, savedScale, savedDark] = await Promise.all([
+        const [savedIdentity, storedSummary, savedScale, savedDark, savedMinimum, savedCash] = await Promise.all([
           getIdentity(),
           readSyncSummary(),
           getMeta<number>('font_scale'),
           getMeta<boolean>('dark_mode'),
+          getMeta<boolean>('minimum_hour_enabled'),
+          getMeta<{ amount: number; note: string; at: number }>('last_cash_action'),
         ])
         if (!active) return
         if (typeof savedScale === 'number' && savedScale > 0) setFontScale(savedScale)
         if (typeof savedDark === 'boolean') setDarkMode(savedDark)
+        if (typeof savedMinimum === 'boolean') setMinimumHour(savedMinimum)
+        if (savedCash && Number.isFinite(savedCash.at)) setLastCash(savedCash)
         setIdentity(savedIdentity)
+        if (savedIdentity?.username) setUserName(savedIdentity.username)
+        if (savedIdentity) {
+          // موجود بالفعل في IndexedDB لكن ممكن يكون مش في localStorage (نسخة قديمة).
+          writeStoredSession(savedIdentity, savedIdentity.username)
+        }
         if (storedSummary) {
           setSummary(storedSummary)
           setConnectionText(storedSummary.error || (storedSummary.ok ? 'متصل' : 'لم تتم المزامنة بعد'))
@@ -293,6 +354,52 @@ export default function App() {
     }
   }, [performSync])
 
+  // الوقت الحقيقي: أي عملية جديدة على الفرع توصل من السيرفر في لحظتها.
+  // الـ 8 ثواني فوق بتفضل شبكة أمان لو الـ realtime اتقطع.
+  useEffect(() => {
+    if (!identity) return
+    const unsubscribe = subscribeToBranch(identity, () => {
+      if (navigator.onLine && document.visibilityState === 'visible') void performSync()
+    })
+    return unsubscribe
+  }, [identity, performSync])
+
+  // بعد أول ظهور للواجهة بنعلّم إن الزيارة حصلت، عشان المرة الجاية تبقى «مرحبا بك مرة أخرى».
+  useEffect(() => {
+    if (identity) markWelcomeSeen()
+  }, [identity])
+
+  // إشعارات طلبات الحجز في وضع الإدارة: نفس العداد اللي في الديسكتوب.
+  useEffect(() => {
+    if (!identity?.branch_id || mode !== 'owner') return
+    let active = true
+    let previous = -1
+    const check = async () => {
+      try {
+        const rows = await branchBookingRequests(identity.branch_id)
+        if (!active) return
+        setPendingBookings(rows)
+        if (previous >= 0 && rows.length > previous && !bookingMuted
+          && 'Notification' in window && Notification.permission === 'granted') {
+          const first = rows[rows.length - 1]
+          new Notification('طلب حجز جديد', {
+            body: `${first.room_name} · ${first.start_at}`,
+            tag: 'wg-booking-admin',
+          })
+        }
+        previous = rows.length
+      } catch {
+        // لو RPC لسه مش منشور، الشاشة تكمل عادي.
+      }
+    }
+    void check()
+    const timer = window.setInterval(() => void check(), 15_000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [identity, mode, bookingMuted])
+
   useEffect(() => {
     let hiddenAt = 0
     const onVisibility = () => {
@@ -326,6 +433,7 @@ export default function App() {
   const day = useMemo(() => summarize(data.rows, (value) => isToday(value)), [data.rows])
   const week = useMemo(() => summarize(data.rows, withinLastDays(7)), [data.rows])
   const openShift = useMemo(() => openShiftOf(data.rows), [data.rows])
+  const rooms = useMemo(() => roomsOf(data.rows), [data.rows])
   const shiftReady = openShift !== null
   const shift = useMemo(
     () => summarize(data.rows, withinShift(openShift)),
@@ -333,6 +441,10 @@ export default function App() {
   )
   const pendingCount = summary?.pending ?? data.queued.length
   const connected = online && Boolean(summary?.ok)
+  const greetingName = (userName || identity?.username || '').trim()
+    || (openShift ? shiftOwner(openShift) : '')
+    || 'بيك'
+  const greetingInitial = Array.from(greetingName)[0] ?? 'W'
 
   function requireOpenShift(): Record<string, unknown> | null {
     if (openShift) return openShift
@@ -364,6 +476,8 @@ export default function App() {
     setSummary(null)
     setConnectionText('لم تتم المزامنة بعد')
     setActivationCode('')
+    setUserName('')
+    clearDraftUsername()
     setNotice('')
     setError('')
     setTab('home')
@@ -375,9 +489,12 @@ export default function App() {
     setBusy(true)
     setError('')
     try {
-      const linked = await activateDevice(activationCode)
+      const linked = await activateDevice(activationCode, userName)
       setIdentity(linked)
+      setUserName(linked.username ?? userName.trim())
+      writeStoredSession(linked, linked.username ?? userName.trim())
       setActivationCode('')
+      clearDraftUsername()
       setNotice(`تم ربط الجهاز بفرع ${branchLabel(linked)}.`)
       await reload()
       if (navigator.onLine) void performSync(false, true)
@@ -386,6 +503,28 @@ export default function App() {
     } finally {
       setBusy(false)
       setLoading(false)
+    }
+  }
+
+  async function saveUserName(name: string) {
+    const clean = name.trim()
+    if (!clean) {
+      setError('اكتب اسم المستخدم الأول.')
+      return
+    }
+    if (!identity) return
+    const nextIdentity: Identity = { ...identity, username: clean }
+    setBusy(true)
+    setError('')
+    try {
+      setIdentity(nextIdentity)
+      setUserName(clean)
+      await saveIdentity(nextIdentity)
+      setNotice('تم حفظ اسم المستخدم في الجهاز.')
+    } catch (saveError) {
+      setError(`تعذر حفظ اسم المستخدم: ${friendlyError(saveError)}`)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -446,11 +585,118 @@ export default function App() {
     await finishLocalOperation(operation, 'تم فتح الجلسة وحفظها على الهاتف.')
   }
 
+  async function bookRoom(values: { customerName: string; from: string }) {
+    const room = bookingRoom
+    if (!room || !identity) return
+    setBookingError('')
+    const today = new Date()
+    const clock = new Date(`${today.toISOString().slice(0, 10)}T${values.from}:00`)
+    const startedAt = offsetIso(Number.isNaN(clock.getTime()) ? today : clock)
+    const operation = buildRoomBookingOperation({
+      identity,
+      roomId: room.id,
+      roomName: room.name,
+      customerName: values.customerName,
+      startedAt,
+      hourlyRate: room.hourlyRate,
+      shiftId: openShift ? Number(openShift.id) : null,
+    })
+    await finishLocalOperation(operation, `تم حفظ حجز ${room.name} وسيُرسل عند الاتصال.`)
+    setBookingRoom(null)
+  }
+
+  async function addRoom(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!identity) return
+    const name = newRoomName.trim()
+    const rate = Number(newRoomRate)
+    if (!name) {
+      setAddRoomError('اكتب اسم الأوضة.')
+      return
+    }
+    if (!Number.isFinite(rate) || rate <= 0) {
+      setAddRoomError('اكتب سعر ساعة صحيح.')
+      return
+    }
+    const operation = buildRoomAddOperation({ identity, name, hourlyRate: rate })
+    setNewRoomName('')
+    setNewRoomRate('25')
+    await finishLocalOperation(operation, `تم حفظ ${name} وسيُرسل عند الاتصال.`)
+  }
+
+  async function deleteRoom(room: Room) {
+    if (!identity) return
+    const openSession = room.session && (room.session.status === 'running' || room.session.status === 'paused' || room.session.status === 'open')
+    if (openSession) {
+      setError('لا يمكن حذف أوضة عليها جلسة مفتوحة.')
+      return
+    }
+    const confirmed = window.confirm(`حذف ${room.name}؟`)
+    if (!confirmed) return
+    const operation = buildRoomDeleteOperation({ deviceId: room.id })
+    await finishLocalOperation(operation, `تم حفظ حذف ${room.name} وسيُرسل عند الاتصال.`)
+  }
+
+  async function openTable(table: Record<string, unknown>) {
+    const operation = buildTableOpenOperation(table, data.rows, identity)
+    await finishLocalOperation(operation, operation.ready ? 'تم فتح الطاولة وسيُرسل الحفظ.' : operation.blocked_reason ?? 'تعذر فتح الطاولة.')
+  }
+
+  async function addTableItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!tableOrderTab) return
+    const form = new FormData(event.currentTarget)
+    const productId = String(form.get('product_id') ?? '')
+    const quantity = Number(form.get('quantity') ?? 0)
+    const product = productChoices(data).find((row) => String(row.id) === productId)
+    if (!product) {
+      setError('اختر صنفًا ظهر في المزامنة.')
+      return
+    }
+    const operation = buildTableOrderOperation(tableOrderTab, product, quantity, data.rows, identity)
+    await finishLocalOperation(operation, operation.ready ? 'تم حفظ الصنف على الطاولة.' : operation.blocked_reason ?? 'تعذر حفظ الصنف.')
+    setTableOrderTab(null)
+  }
+
+  async function closeTable(tab: Record<string, unknown>) {
+    const operation = buildTableCloseOperation(tab, data.rows, identity)
+    if (!operation.ready) {
+      setError(operation.blocked_reason ?? 'تعذر قفل الحساب.')
+      return
+    }
+    const total = Number(operation.payload.total ?? 0)
+    if (!window.confirm(`قفل حساب ${cafeTableLabel(tab)} بمبلغ ${formatMoney(total)}؟`)) return
+    await finishLocalOperation(operation, 'تم قفل الحساب وسيُرسل عند الاتصال.')
+  }
+
+  async function addCustomer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const operation = buildCustomerAddOperation(String(form.get('name') ?? ''))
+    await finishLocalOperation(operation, operation.ready ? 'تم حفظ العميل.' : operation.blocked_reason ?? 'تعذر حفظ العميل.')
+  }
+
+  async function saveCredit(kind: 'credit_charge' | 'credit_payment', event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!creditCustomer) return
+    const form = new FormData(event.currentTarget)
+    const operation = buildCreditOperation(
+      kind,
+      { id: creditCustomer.id, name: creditCustomer.name },
+      Number(form.get('amount') ?? 0),
+      String(form.get('note') ?? ''),
+      data.rows,
+      identity,
+    )
+    await finishLocalOperation(operation, operation.ready ? 'تم حفظ حركة الآجل.' : operation.blocked_reason ?? 'تعذر حفظ حركة الآجل.')
+    setCreditCustomer(null)
+  }
+
   async function closeSession(session: Record<string, unknown>) {
     if (!requireOpenShift()) return
     const now = new Date()
     const endedAt = offsetIso(now)
-    const charge = Math.round(currentCharge(session) * 100) / 100
+    const charge = Math.round(billableCharge(session, minimumHour) * 100) / 100
     const updatedSession = { ...session, status: 'ended', ended_at: endedAt, charge, resumed_at: null }
     const changes = [rowChange('sessions', updatedSession, 'update')]
     const tabRow = entityRows(data, 'device_tabs').find(
@@ -590,29 +836,59 @@ export default function App() {
   }
 
   async function saveFinancialAction(
-    kind: 'payment' | 'expense_add',
+    kind: 'payment' | 'expense_add' | 'balance_withdraw' | 'balance_add' | 'advance_add' | 'withdrawal_add',
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
     if (!requireOpenShift()) return
     const form = new FormData(event.currentTarget)
     const amount = Number(form.get('amount'))
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (kind !== 'withdrawal_add' && (!Number.isFinite(amount) || amount <= 0)) {
       setError('اكتب مبلغًا أكبر من صفر.')
       return
     }
     const payload: Record<string, unknown> = {
-      amount,
+      amount: Number.isFinite(amount) ? amount : 0,
       note: String(form.get('note') ?? '').trim(),
       payment_method: String(form.get('payment_method') ?? ''),
       target_type: String(form.get('target_type') ?? 'session'),
       target_id: String(form.get('target_id') ?? ''),
+      product_id: String(form.get('product_id') ?? ''),
+      quantity: Number(form.get('quantity') ?? 0),
     }
     const operation = buildFinancialOperation(kind, payload, data.rows, identity)
     const message = operation.ready
-      ? (kind === 'payment' ? 'تم حفظ التحصيل وسيُرسل للسحابة.' : 'تم حفظ المصروف وسيُرسل للسحابة.')
+      ? (kind === 'payment' ? 'تم حفظ التحصيل وسيُرسل للسحابة.'
+        : kind === 'expense_add' ? 'تم حفظ المصروف وسيُرسل للسحابة.'
+        : kind === 'balance_withdraw' ? 'تم حفظ السحب وسيُرسل للسحابة.'
+        : kind === 'balance_add' ? 'تم حفظ الإضافة وسيُرسل للسحابة.'
+        : kind === 'advance_add' ? 'تم حفظ السلفة وسيُرسل للسحابة.'
+        : 'تم حفظ سحب الصنف وسيُرسل للسحابة.')
       : `حُفظ محليًا كعملية منتظرة: ${operation.blocked_reason ?? 'بانتظار بيانات الوردية.'}`
     await finishLocalOperation(operation, message)
+    if (operation.ready && kind !== 'payment' && kind !== 'withdrawal_add') {
+      const cash = { amount, note: String(payload.note ?? ''), at: Date.now() }
+      setLastCash(cash)
+      void setMeta('last_cash_action', cash)
+    }
+  }
+
+  async function undoLastCashAction() {
+    if (!lastCash || Date.now() - lastCash.at > 5 * 60_000) {
+      setLastCash(null)
+      void setMeta('last_cash_action', null)
+      return
+    }
+    if (!requireOpenShift()) return
+    const operation = buildFinancialOperation('balance_add', {
+      amount: lastCash.amount,
+      note: `تراجع عن آخر حركة: ${lastCash.note || 'بدون ملاحظة'}`,
+    }, data.rows, identity)
+    await finishLocalOperation(operation, operation.ready
+      ? 'تم تسجيل حركة عكسية. الحركة الأصلية باقية في السجل.'
+      : operation.blocked_reason ?? 'تعذر تسجيل التراجع.')
+    setLastCash(null)
+    void setMeta('last_cash_action', null)
   }
 
   async function retryOperation(operation: QueuedOperation) {
@@ -621,6 +897,8 @@ export default function App() {
     try {
       const rebuilt = rebuildFinancialOperation(operation, data.rows, identity)
       const prepared = operation.kind === 'payment' || operation.kind === 'expense_add'
+        || operation.kind === 'balance_withdraw' || operation.kind === 'balance_add'
+        || operation.kind === 'advance_add' || operation.kind === 'withdrawal_add'
         ? rebuilt
         : { ...operation, last_error: undefined }
       if (prepared.ready) {
@@ -684,6 +962,20 @@ export default function App() {
     )
   }
 
+  if (!mode) {
+    return <ModeScreen onChoose={(next) => {
+      saveMode(next)
+      setMode(next)
+    }} />
+  }
+
+  if (mode === 'customer') {
+    return <CustomerApp onExit={() => {
+      clearMode()
+      setMode(null)
+    }} />
+  }
+
   if (!identity) {
     return (
       <main className="login-screen">
@@ -691,8 +983,25 @@ export default function App() {
           <img src={`${import.meta.env.BASE_URL}logo.svg`} className="brand-logo login-logo" alt="شعار WE Gaming" />
           <p className="eyebrow">إدارة مراكز الألعاب</p>
           <h1>WE Gaming</h1>
-          <p className="muted login-copy">اربط جهازك بكود الفرع للبدء. يمكنك فتح التطبيق دون إنترنت بعد الربط.</p>
+          <button type="button" className="back-link" onClick={() => { clearMode(); setMode(null) }}>
+            <ArrowRight size={15} /> رجوع لاختيار الوضع
+          </button>
+          <p className="muted login-copy">اربط جهازك باسمك وكود الفرع للبدء. يمكنك فتح التطبيق دون إنترنت بعد الربط.</p>
           <form onSubmit={submitActivation} className="stack-form">
+            <label htmlFor="user-name">اسم المستخدم</label>
+            <input
+              id="user-name"
+              name="user_name"
+              value={userName}
+              onChange={(event) => {
+                setUserName(event.target.value)
+                writeDraftUsername(event.target.value)
+              }}
+              autoComplete="name"
+              maxLength={40}
+              required
+              placeholder="مثال: حسام"
+            />
             <label htmlFor="activation-code">كود التفعيل</label>
             <input
               id="activation-code"
@@ -704,7 +1013,11 @@ export default function App() {
               dir="ltr"
               placeholder="XXXX-XXXX"
             />
-            <button type="submit" className="primary-button full-button" disabled={busy || !supabaseReady()}>
+            <button
+              type="submit"
+              className="primary-button full-button"
+              disabled={busy || !supabaseReady() || !userName.trim() || !activationCode.trim()}
+            >
               {busy ? <><span className="mini-spinner" /> جارٍ الربط</> : 'ربط'}
             </button>
           </form>
@@ -718,7 +1031,7 @@ export default function App() {
   }
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" data-build={BUILD_ID}>
       <header className="topbar">
         <div className="topbar-row">
           <div className="brand-lockup">
@@ -736,6 +1049,14 @@ export default function App() {
             <span>{connected ? 'متصل' : 'غير متصل'}</span>
           </div>
         </div>
+        <div className="welcome-bar" role="status" aria-label={`مرحبًا ${greetingName}`}>
+          <span className="welcome-avatar" aria-hidden="true">{greetingInitial}</span>
+          <span className="welcome-copy">
+            <span className="welcome-hello">{welcome.text}</span>
+            <strong className="welcome-name">{greetingName}</strong>
+          </span>
+          <span className="welcome-badge">{normalizeRole(identity.role)}</span>
+        </div>
         <div className={`shift-strip ${openShift ? 'is-open' : 'is-closed'}`} role="status">
           <Users size={15} />
           {openShift ? (
@@ -748,6 +1069,19 @@ export default function App() {
           )}
         </div>
       </header>
+
+      {pendingBookings.length > 0 && (
+        <div className="booking-admin-banner" role="status">
+          <CalendarClock size={18} />
+          <span>فيه <b>{pendingBookings.length}</b> طلب حجز منتظر الموافقة.</span>
+          {('Notification' in window) && Notification.permission !== 'granted' && (
+            <button type="button" onClick={() => void Notification.requestPermission()}>تشغيل الإشعارات</button>
+          )}
+          <button type="button" className="banner-dismiss" onClick={() => setBookingMuted(true)} aria-label="كتم التنبيه">
+            <X size={15} />
+          </button>
+        </div>
+      )}
 
       <section className="page-content">
         {error && <div className="notice notice-error" role="alert">{error}<button onClick={() => setError('')} aria-label="إغلاق"><X size={16} /></button></div>}
@@ -762,7 +1096,13 @@ export default function App() {
             connectionText={connectionText}
             pendingCount={pendingCount}
             busy={busy}
-            onSync={() => void performSync(false, true)}
+            lastCash={lastCash}
+            minimumHour={minimumHour}
+            sessionAlerts={sessionAlerts}
+            stockAlerts={stockAlerts}
+            dailySummary={dailySummary}
+            onUndo={() => void undoLastCashAction()}
+            onSync={() => void performSync(false, true, true)}
             onOpen={setDialog}
             onArea={(next) => {
               setArea(next)
@@ -779,6 +1119,20 @@ export default function App() {
             onArea={setArea}
             onOpen={() => setDialog('session')}
             onClose={(row) => void closeSession(row)}
+            rooms={rooms}
+            onAddRoom={() => { setAddRoomError(''); setDialog('addRoom') }}
+            onDeleteRoom={(room) => void deleteRoom(room)}
+            onBook={(room) => {
+              setBookingError('')
+              setBookingRoom(room)
+              setDialog('booking')
+            }}
+            onOpenTable={(table) => void openTable(table)}
+            onAddTableItem={(tab) => {
+              setTableOrderTab(tab)
+              setDialog('table_order')
+            }}
+            onCloseTable={(tab) => void closeTable(tab)}
           />
         )}
         {tab === 'orders' && (
@@ -790,8 +1144,28 @@ export default function App() {
             onChange={(item, delta) => void changeItemQuantity(item, delta)}
           />
         )}
+        {tab === 'payments' && (
+          <PaymentsScreen
+            data={data}
+            shiftReady={shiftReady}
+            onOpen={setDialog}
+            onAddCustomer={() => setDialog('customer_add')}
+            onCredit={(customer, kind) => {
+              setCreditCustomer(customer)
+              setDialog(kind)
+            }}
+          />
+        )}
         {tab === 'inventory' && <InventoryScreen data={data} />}
-        {tab === 'reports' && <ReportsScreen data={data} day={day} week={week} />}
+        {tab === 'reports' && (
+          <ReportsScreen
+            data={data}
+            day={day}
+            week={week}
+            shiftReady={shiftReady}
+            onOpen={setDialog}
+          />
+        )}
         {tab === 'settings' && (
           <SettingsScreen
             identity={identity}
@@ -802,9 +1176,23 @@ export default function App() {
             connectionText={connectionText}
             fontScale={fontScale}
             darkMode={darkMode}
+            minimumHour={minimumHour}
+            onMinimumHour={(value) => {
+              setMinimumHour(value)
+              void saveSyncMetrics({ minimum_hour_enabled: value }).catch(() => {})
+            }}
+            sessionAlerts={sessionAlerts}
+            onSessionAlerts={(value) => { setSessionAlerts(value); localStorage.setItem('wg-session-alerts', value ? 'on' : 'off') }}
+            stockAlerts={stockAlerts}
+            onStockAlerts={(value) => { setStockAlerts(value); localStorage.setItem('wg-stock-alerts', value ? 'on' : 'off') }}
+            dailySummary={dailySummary}
+            onDailySummary={(value) => { setDailySummary(value); localStorage.setItem('wg-daily-summary-enabled', value ? 'on' : 'off') }}
             branchLocation={branchLocation}
-            onSync={() => void performSync(false, true)}
-            onTest={() => void performSync(true)}
+            syncedSettings={syncedSettings}
+            userName={userName}
+            onSync={() => void performSync(false, true, true)}
+            onTest={() => void performSync(true, false, true)}
+            onSaveUserName={(value) => void saveUserName(value)}
             onFontScale={(value) => void updateDisplay('font_scale', value)}
             onDarkMode={(value) => void updateDisplay('dark_mode', value)}
             onSaveBranchLocation={(value) => void saveBranchLocation(value)}
@@ -847,12 +1235,107 @@ export default function App() {
               onSubmit={(event) => void saveFinancialAction('expense_add', event)}
             />
           )}
+          {dialog === 'advance' && (
+            <FinancialForm
+              mode="advance"
+              data={data}
+              shiftReady={shiftReady}
+              onSubmit={(event) => void saveFinancialAction('advance_add', event)}
+            />
+          )}
+          {dialog === 'withdrawal' && (
+            <FinancialForm
+              mode="withdrawal"
+              data={data}
+              shiftReady={shiftReady}
+              onSubmit={(event) => void saveFinancialAction('withdrawal_add', event)}
+            />
+          )}
+          {dialog === 'balance_add' && (
+            <FinancialForm
+              mode="balance_add"
+              data={data}
+              shiftReady={shiftReady}
+              onSubmit={(event) => void saveFinancialAction('balance_add', event)}
+            />
+          )}
+          {dialog === 'balance_withdraw' && (
+            <FinancialForm
+              mode="balance_withdraw"
+              data={data}
+              shiftReady={shiftReady}
+              onSubmit={(event) => void saveFinancialAction('balance_withdraw', event)}
+            />
+          )}
+          {dialog === 'booking' && bookingRoom && (
+            <BookingForm
+              room={bookingRoom}
+              busy={busy}
+              errorText={bookingError}
+              onSubmit={(values) => void bookRoom(values)}
+            />
+          )}
+          {dialog === 'table_order' && tableOrderTab && (
+            <TableOrderForm
+              data={data}
+              tab={tableOrderTab}
+              onSubmit={(event) => void addTableItem(event)}
+            />
+          )}
+          {dialog === 'customer_add' && (
+            <form className="stack-form" onSubmit={(event) => void addCustomer(event)}>
+              <label htmlFor="customer-name">اسم العميل</label>
+              <input id="customer-name" name="name" required maxLength={80} placeholder="اسم العميل" />
+              <button className="primary-button full-button" type="submit">
+                <UserPlus size={18} /> حفظ العميل
+              </button>
+            </form>
+          )}
+          {(dialog === 'credit_charge' || dialog === 'credit_payment') && creditCustomer && (
+            <form className="stack-form" onSubmit={(event) => void saveCredit(dialog, event)}>
+              <p className="form-note">
+                العميل: {creditCustomer.name} · الرصيد {formatMoney(creditCustomer.balance)}
+              </p>
+              <label htmlFor="credit-amount">المبلغ</label>
+              <input id="credit-amount" name="amount" type="number" min="0.01" step="0.01" required />
+              <label htmlFor="credit-note">ملاحظة (اختياري)</label>
+              <input id="credit-note" name="note" maxLength={120} />
+              <button className="primary-button full-button" type="submit">
+                <CreditCard size={18} /> حفظ الحركة
+              </button>
+            </form>
+          )}
+          {dialog === 'addRoom' && (
+            <form className="stack-form" onSubmit={(event) => void addRoom(event)}>
+              <label htmlFor="new-room-name">اسم الأوضة</label>
+              <input
+                id="new-room-name"
+                value={newRoomName}
+                onChange={(event) => setNewRoomName(event.target.value)}
+                required
+                placeholder="مثال: PS5-1"
+              />
+              <label htmlFor="new-room-rate">سعر الساعة</label>
+              <input
+                id="new-room-rate"
+                type="number"
+                min="1"
+                value={newRoomRate}
+                onChange={(event) => setNewRoomRate(event.target.value)}
+                required
+              />
+              {addRoomError && <p className="inline-error" role="alert">{addRoomError}</p>}
+              <button type="submit" className="primary-button full-button" disabled={busy}>
+                {busy ? 'جارٍ الإضافة...' : 'تأكيد الإضافة'}
+              </button>
+            </form>
+          )}
           {dialog === 'queue' && (
             <QueueScreen
               queued={data.queued}
               busy={busy}
               onRetry={(operation) => void retryOperation(operation)}
-              onSync={() => void performSync(false, true)}
+              onSync={() => void performSync(false, true, true)}
             />
           )}
         </DialogShell>
@@ -863,9 +1346,19 @@ export default function App() {
 
 function dialogTitle(dialog: Dialog): string {
   if (dialog === 'session') return 'فتح جلسة'
+  if (dialog === 'booking') return 'حجز أوضة'
+  if (dialog === 'addRoom') return 'إضافة أوضة'
   if (dialog === 'order') return 'طلب جديد'
   if (dialog === 'payment') return 'تحصيل دفعة'
+  if (dialog === 'advance') return 'سلفة'
+  if (dialog === 'withdrawal') return 'سحب صنف'
+  if (dialog === 'balance_add') return 'إضافة للرصيد'
+  if (dialog === 'balance_withdraw') return 'سحب من الرصيد'
   if (dialog === 'queue') return 'طابور العمليات'
+  if (dialog === 'table_order') return 'إضافة صنف للطاولة'
+  if (dialog === 'customer_add') return 'عميل جديد'
+  if (dialog === 'credit_charge') return 'تسجيل آجل'
+  if (dialog === 'credit_payment') return 'تسديد آجل'
   return 'إضافة مصروف'
 }
 
@@ -908,7 +1401,8 @@ function Segmented<T extends string>({
 }
 
 function HomeScreen({
-  data, shift, openShift, summary, connected, connectionText, pendingCount, busy, onSync, onOpen, onArea,
+  data, shift, openShift, summary, connected, connectionText, pendingCount, busy, lastCash, minimumHour,
+  sessionAlerts, stockAlerts, dailySummary, onUndo, onSync, onOpen, onArea,
 }: {
   data: ViewData
   shift: Summary
@@ -918,12 +1412,38 @@ function HomeScreen({
   connectionText: string
   pendingCount: number
   busy: boolean
+  lastCash: { amount: number; note: string; at: number } | null
+  minimumHour: boolean
+  sessionAlerts: boolean
+  stockAlerts: boolean
+  dailySummary: boolean
+  onUndo: () => void
   onSync: () => void
   onOpen: (dialog: Dialog) => void
   onArea: (area: Area) => void
 }) {
   const shiftReady = openShift !== null
-  const lastSync = summary?.last_pull_at || summary?.last_push_at
+  const canUndo = Boolean(lastCash && Date.now() - lastCash.at <= 5 * 60_000)
+  const longOpen = entityRows(data, 'sessions').filter(isOpenSession)
+    .filter((row) => elapsedSeconds(row) > 2 * 3600)
+  const lowStock = entityRows(data, 'products')
+    .filter((row) => tracksStock(row) && asNumber(row.quantity) <= 5)
+  const lastDesktop = summary?.last_pull_at ?? summary?.last_push_at
+  const [showDaily, setShowDaily] = useState(() => {
+    try { return localStorage.getItem('wg-daily-summary') !== new Date().toDateString() } catch { return true }
+  })
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1)
+  const yesterdayText = yesterday.toDateString()
+  const yesterdaySales = entityRows(data, 'sales').filter((row) => new Date(String(row.created_at ?? '')).toDateString() === yesterdayText)
+  const yesterdayMoves = entityRows(data, 'cash_movements').filter((row) => new Date(String(row.created_at ?? '')).toDateString() === yesterdayText)
+  const yesterdaySessions = entityRows(data, 'sessions').filter((row) => new Date(String(row.ended_at ?? row.started_at ?? '')).toDateString() === yesterdayText)
+  const yesterdaySummary = {
+    sales: yesterdaySales.reduce((sum, row) => sum + asNumber(row.paid_amount), 0),
+    expenses: yesterdayMoves.filter((row) => row.kind === 'out').reduce((sum, row) => sum + asNumber(row.amount), 0),
+    advances: yesterdayMoves.filter((row) => row.kind === 'withdraw').reduce((sum, row) => sum + asNumber(row.amount), 0),
+    sessions: yesterdaySessions.length,
+  }
+  const lastSync = summary?.last_sync_at || summary?.last_pull_at || summary?.last_push_at
   const openSessions = entityRows(data, 'sessions').filter(isOpenSession)
     .sort((left, right) => String(right.started_at ?? '').localeCompare(String(left.started_at ?? '')))
   const openCafe = cafeTabs(data)
@@ -938,7 +1458,7 @@ function HomeScreen({
             <strong>{connected ? 'متصل' : 'غير متصل'}</strong>
             <span>{connectionText}</span>
           </div>
-          <button className="icon-button sync-button" onClick={onSync} disabled={busy} aria-label="مزامنة الآن">
+          <button className="icon-button sync-button" onClick={onSync} disabled={busy} aria-label="مزامنة الآن" title="مزامنة حقيقية مع السحابة">
             <RefreshCw size={18} className={busy ? 'spin' : ''} />
           </button>
         </div>
@@ -949,12 +1469,48 @@ function HomeScreen({
           </button>
         </div>
         {summary?.warning && <p className="blocked-hint">{summary.warning}</p>}
+        <div className="desktop-presence">
+          <span className={lastDesktop && Date.now() - Date.parse(lastDesktop) < 3 * 60_000 ? 'dot-online' : 'dot-offline'} />
+          {lastDesktop && Date.now() - Date.parse(lastDesktop) < 3 * 60_000
+            ? 'الكمبيوتر: متصل الآن'
+            : `آخر ظهور: منذ ${lastDesktop ? formatTime(lastDesktop) : '—'}`}
+        </div>
         {pendingCount > 0 && (
-          <button type="button" className="outline-button full-button queue-open-button" onClick={() => onOpen('queue')}>
-            عرض طابور العمليات والسبب
-          </button>
+          <div className="sync-warning-strip">
+            <b>فيه {formatNumber(pendingCount, 0)} حركة لسه ماوصلتش للسحابة</b>
+            <button type="button" onClick={() => onOpen('queue')}>عرض الطابور</button>
+          </div>
         )}
       </section>
+
+      {sessionAlerts && longOpen.length > 0 && (
+        <section className="alert-card alert-danger">
+          <div><b>جلسات مفتوحة أكتر من ساعتين</b><span>{longOpen.map(hallDeviceLabel).join(' · ')}</span></div>
+        </section>
+      )}
+      {stockAlerts && lowStock.length > 0 && (
+        <section className="alert-card alert-stock">
+          <div><b>مخزون قرب يخلص</b><span>{lowStock.map((row) => `${String(row.name ?? 'صنف')} (${formatNumber(asNumber(row.quantity), 0)})`).join(' · ')}</span></div>
+        </section>
+      )}
+      {canUndo && lastCash && (
+        <section className="undo-card">
+          <div><b>آخر حركة: {formatMoney(lastCash.amount)}</b><span>{lastCash.note || 'بدون ملاحظة'} · متاح 5 دقايق</span></div>
+          <button type="button" className="outline-button" onClick={onUndo}>تراجع</button>
+        </section>
+      )}
+
+      {showDaily && dailySummary && (
+        <section className="daily-summary">
+          <div className="daily-summary-head"><b>ملخص أمس</b><button type="button" onClick={() => { setShowDaily(false); localStorage.setItem('wg-daily-summary', new Date().toDateString()) }}><X size={14} /></button></div>
+          <div className="daily-summary-grid">
+            <span><small>المبيعات</small><strong>{formatMoney(yesterdaySummary.sales)}</strong></span>
+            <span><small>المصروفات</small><strong>{formatMoney(yesterdaySummary.expenses)}</strong></span>
+            <span><small>السلف</small><strong>{formatMoney(yesterdaySummary.advances)}</strong></span>
+            <span><small>الجلسات</small><strong>{formatNumber(yesterdaySummary.sessions, 0)}</strong></span>
+          </div>
+        </section>
+      )}
 
       <div className="section-title-row">
         <h2>الصالة والكافيه</h2>
@@ -1018,7 +1574,7 @@ function HomeScreen({
                     <span>{session.status === 'paused' ? 'متوقفة مؤقتًا' : `بدأت ${formatTime(String(session.started_at ?? ''))}`}</span>
                   </span>
                   <span className="mini-value">
-                    <b>{formatMoney(currentCharge(session) + orders)}</b>
+                    <b>{formatMoney(billableCharge(session, minimumHour) + orders)}</b>
                     <span><Clock3 size={12} /> {elapsedLabel(elapsedSeconds(session))}</span>
                   </span>
                 </button>
@@ -1082,7 +1638,8 @@ function QuickAction({
 }
 
 function SessionsScreen({
-  data, area, shiftReady, within, onArea, onOpen, onClose,
+  data, area, shiftReady, within, onArea, onOpen, onClose, rooms, onBook, onAddRoom, onDeleteRoom,
+  onOpenTable, onAddTableItem, onCloseTable,
 }: {
   data: ViewData
   area: Area
@@ -1091,7 +1648,16 @@ function SessionsScreen({
   onArea: (area: Area) => void
   onOpen: () => void
   onClose: (row: Record<string, unknown>) => void
+  rooms: Room[]
+  onBook: (room: Room) => void
+  onAddRoom: () => void
+  onDeleteRoom: (room: Room) => void
+  onOpenTable: (table: Record<string, unknown>) => void
+  onAddTableItem: (tab: Record<string, unknown>) => void
+  onCloseTable: (tab: Record<string, unknown>) => void
 }) {
+  const cafeTables = entityRows(data, 'cafe_tables')
+    .sort((left, right) => asNumber(left.sort_order) - asNumber(right.sort_order))
   const sessions = entityRows(data, 'sessions').filter(isOpenSession)
     .sort((left, right) => String(right.started_at ?? '').localeCompare(String(left.started_at ?? '')))
   const endedToday = entityRows(data, 'sessions')
@@ -1122,6 +1688,54 @@ function SessionsScreen({
       />
       {area === 'hall' ? (
         <>
+          <section className="rooms-block">
+            <div className="section-title-row">
+              <h2>الأوض</h2>
+              <button className="primary-button compact-button" type="button" onClick={onAddRoom}>
+                <Plus size={16} /> إضافة أوضة
+              </button>
+            </div>
+            {rooms.length === 0 ? (
+              <p className="empty-inline">مفيش أوض ظاهرة لسه. اعمل مزامنة بعد أول جلسة من الديسكتوب.</p>
+            ) : (
+              <div className="rooms-grid">
+                {rooms.map((room) => (
+                  <article className={`room-card ${room.session ? 'room-card-busy' : ''}`} key={room.id}>
+                    <div className="room-head">
+                      <strong>{room.name}</strong>
+                      <span className={room.session ? 'state-tag state-open' : 'state-tag'}>
+                        {room.session ? 'محجوزة' : 'فاضية'}
+                      </span>
+                    </div>
+                    <span className="room-note">
+                      {room.session ? `من ${formatClock(room.session.started_at)}` : 'جاهزة للحجز'}
+                    </span>
+                    {room.session ? (
+                      <button className="room-button room-button-reserved" type="button" disabled>محجوزة</button>
+                    ) : (
+                      <div className="room-actions">
+                        <button
+                          className="room-button"
+                          type="button"
+                          disabled={!shiftReady}
+                          onClick={() => onBook(room)}
+                        >
+                          بدء
+                        </button>
+                        <button
+                          className="room-button room-button-delete"
+                          type="button"
+                          onClick={() => onDeleteRoom(room)}
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
           {sessions.length === 0 ? (
             <EmptyState title="مفيش جلسات مفتوحة في الصالة" text="افتح جلسة جديدة أو اعمل مزامنة لعرض جلسات الكمبيوتر." />
           ) : (
@@ -1197,22 +1811,29 @@ function SessionsScreen({
         </>
       ) : (
         <>
-          {openCafe.length === 0 ? (
-            <EmptyState title="مفيش طاولات كافيه مفتوحة" text="الطاولات المفتوحة بتظهر بعد مزامنة فتح الطاولة من الديسكتوب." />
+          {cafeTables.length === 0 && openCafe.length === 0 ? (
+            <EmptyState title="مفيش طاولات كافيه" text="أضف ترابيزة من الديسكتوب واعمل مزامنة." />
           ) : (
             <div className="card-list">
-              {openCafe.map((tab) => {
-                const items = itemsOfTab(data.rows, 'table_tab_items', tab.id)
+              {cafeTables.map((table) => {
+                const tab = openCafe.find((row) => String(row.table_id) === String(table.id))
+                const items = tab ? itemsOfTab(data.rows, 'table_tab_items', tab.id) : []
                 return (
-                  <article className="card order-card" key={String(tab.id)}>
+                  <article className="card order-card" key={`table-${String(table.id)}`}>
                     <div className="card-heading">
                       <div>
-                        <h2>{cafeTableLabel(tab)}</h2>
-                        <span className="muted">{formatNumber(items.length, 0)} عنصر · فتحت {formatTime(String(tab.opened_at ?? ''))}</span>
+                        <h2>{String(table.name ?? 'طاولة')}</h2>
+                        <span className="muted">
+                          {tab
+                            ? `${formatNumber(items.length, 0)} عنصر · فتحت ${formatTime(String(tab.opened_at ?? ''))}`
+                            : 'متاحة للفتح'}
+                        </span>
                       </div>
-                      <span className="state-tag state-open">مفتوحة</span>
+                      <span className={tab ? 'state-tag state-open' : 'state-tag'}>{
+                        tab ? 'مفتوحة' : 'متاحة'
+                      }</span>
                     </div>
-                    {items.length === 0 ? <p className="empty-inline">لا توجد طلبات على الطاولة.</p> : (
+                    {tab && (items.length === 0 ? <p className="empty-inline">لا توجد طلبات على الطاولة.</p> : (
                       <div className="order-items">
                         {items.map((item) => (
                           <div className="order-item" key={String(item.id)}>
@@ -1224,10 +1845,52 @@ function SessionsScreen({
                           </div>
                         ))}
                       </div>
+                    ))}
+                    {tab ? (
+                      <>
+                        <div className="tab-total">
+                          <span>إجمالي حساب الطاولة</span>
+                          <strong>{formatMoney(cafeTabTotal(data.rows, tab.id))}</strong>
+                        </div>
+                        <div className="room-actions">
+                          <button className="room-button" type="button" disabled={!shiftReady} onClick={() => onAddTableItem(tab)}>
+                            <Plus size={14} /> إضافة صنف
+                          </button>
+                          <button className="room-button room-button-reserved" type="button" disabled={!shiftReady} onClick={() => onCloseTable(tab)}>
+                            <Lock size={14} /> قفل الحساب
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <button className="room-button" type="button" disabled={!shiftReady} onClick={() => onOpenTable(table)}>
+                        <Unlock size={14} /> فتح الطاولة
+                      </button>
                     )}
+                  </article>
+                )
+              })}
+              {cafeTables.length === 0 && openCafe.map((tab) => {
+                const items = itemsOfTab(data.rows, 'table_tab_items', tab.id)
+                return (
+                  <article className="card order-card" key={String(tab.id)}>
+                    <div className="card-heading">
+                      <div>
+                        <h2>{cafeTableLabel(tab)}</h2>
+                        <span className="muted">{formatNumber(items.length, 0)} عنصر · فتحت {formatTime(String(tab.opened_at ?? ''))}</span>
+                      </div>
+                      <span className="state-tag state-open">مفتوحة</span>
+                    </div>
                     <div className="tab-total">
                       <span>إجمالي حساب الطاولة</span>
                       <strong>{formatMoney(cafeTabTotal(data.rows, tab.id))}</strong>
+                    </div>
+                    <div className="room-actions">
+                      <button className="room-button" type="button" disabled={!shiftReady} onClick={() => onAddTableItem(tab)}>
+                        <Plus size={14} /> إضافة صنف
+                      </button>
+                      <button className="room-button room-button-reserved" type="button" disabled={!shiftReady} onClick={() => onCloseTable(tab)}>
+                        <Lock size={14} /> قفل الحساب
+                      </button>
                     </div>
                   </article>
                 )
@@ -1254,7 +1917,7 @@ function SessionsScreen({
               })}
             </section>
           )}
-          <p className="report-note">فـتح وإغلاق طاولات الكافيه بيتم من برنامج الكمبيوتر؛ الموبايل بيعرض الحساب والطلبات فقط.</p>
+          <p className="report-note">فتح الطاولة وإضافة الأصناف وقفل الحساب بيتحفظوا في الطابور ويوصلوا للديسكتوب.</p>
         </>
       )}
     </>
@@ -1368,6 +2031,136 @@ function OrdersScreen({
   )
 }
 
+function PaymentsScreen({
+  data, shiftReady, onOpen, onAddCustomer, onCredit,
+}: {
+  data: ViewData
+  shiftReady: boolean
+  onOpen: (dialog: Dialog) => void
+  onAddCustomer: () => void
+  onCredit: (customer: CustomerBalance, kind: 'credit_charge' | 'credit_payment') => void
+}) {
+  const movements = [...rowsOf(data.rows, 'cash_movements')]
+    .filter((row) => isToday(row.created_at))
+    .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))
+  const deposits = rowsOf(data.rows, 'session_deposits').filter((row) => isToday(row.created_at))
+  const sales = rowsOf(data.rows, 'sales').filter((row) => isToday(row.created_at))
+  const withdrawals = rowsOf(data.rows, 'employee_product_withdrawals')
+    .filter((row) => isToday(row.created_at))
+    .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))
+  const balances = customerBalances(data.rows)
+  const debts = balances.reduce((sum, customer) => sum + Math.max(0, customer.balance), 0)
+  const collected = deposits.reduce((sum, row) => sum + asNumber(row.amount), 0)
+    + sales.reduce((sum, row) => sum + asNumber(row.paid_amount), 0)
+    + movements.filter((row) => row.kind === 'in').reduce((sum, row) => sum + asNumber(row.amount), 0)
+  const expenses = movements.filter((row) => row.kind === 'out')
+    .reduce((sum, row) => sum + asNumber(row.amount), 0)
+  const advances = movements.filter((row) => row.kind === 'withdraw')
+    .reduce((sum, row) => sum + asNumber(row.amount), 0)
+  const withdrawalTotal = withdrawals.reduce((sum, row) => sum + asNumber(row.total), 0)
+  return (
+    <>
+      <PageHeading
+        title="المدفوعات"
+        subtitle="تحصيل ومصروفات وسلف وسحوبات وحركة الخزنة"
+        action={<button className="primary-button compact-button" onClick={() => onOpen('payment')} disabled={!shiftReady}><Plus size={16} /> تحصيل</button>}
+      />
+      {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} قبل تسجيل أي حركة مالية.</p>}
+      <div className="quick-actions">
+        <QuickAction icon={<CreditCard />} label="تحصيل" onClick={() => onOpen('payment')} disabled={!shiftReady} />
+        <QuickAction icon={<ArrowDownLeft />} label="مصروف" onClick={() => onOpen('expense')} disabled={!shiftReady} />
+        <QuickAction icon={<Wallet />} label="سلفة" onClick={() => onOpen('advance')} disabled={!shiftReady} />
+        <QuickAction icon={<Package />} label="سحب صنف" onClick={() => onOpen('withdrawal')} disabled={!shiftReady} />
+      </div>
+      <section className="card report-block">
+        <div className="card-heading"><h2>ملخص اليوم</h2><span className="date-chip">اليوم</span></div>
+        <ReportRow label="التحصيل" value={formatMoney(collected)} />
+        <ReportRow label="المصروفات" value={formatMoney(expenses)} />
+        <ReportRow label="السلف" value={formatMoney(advances)} />
+        <ReportRow label="سحوبات الأصناف" value={formatMoney(withdrawalTotal)} />
+        <ReportRow label="مديونيات العملاء" value={formatMoney(debts)} strong />
+      </section>
+      <section className="card report-block">
+        <div className="card-heading"><h2>التحصيلات</h2><CreditCard size={18} /></div>
+        {deposits.length === 0 && sales.length === 0 ? <p className="muted">لا توجد تحصيلات اليوم.</p> : (
+          <>
+            {deposits.slice(0, 15).map((row) => (
+              <div className="ledger-row" key={`deposit-${String(row.id)}`}>
+                <div className="ledger-main">
+                  <strong>دفعة جلسة</strong>
+                  <span>{String(row.customer_name || 'بدون اسم')} · {formatTime(String(row.created_at ?? ''))}</span>
+                </div>
+                <div className="ledger-value"><b className="positive">{formatMoney(asNumber(row.amount))}</b></div>
+              </div>
+            ))}
+            {sales.slice(0, 15).map((row) => (
+              <div className="ledger-row" key={`sale-${String(row.id)}`}>
+                <div className="ledger-main">
+                  <strong>فاتورة {String(row.source === 'cafe' ? 'كافيه' : 'صالة')}</strong>
+                  <span>{String(row.invoice_no || 'بدون رقم')} · {formatTime(String(row.created_at ?? ''))}</span>
+                </div>
+                <div className="ledger-value"><b className="positive">{formatMoney(asNumber(row.paid_amount))}</b></div>
+              </div>
+            ))}
+          </>
+        )}
+      </section>
+      <section className="card report-block">
+        <div className="card-heading"><h2>حركة الخزنة</h2><ReceiptText size={18} /></div>
+        {movements.length === 0 ? <p className="muted">لا توجد حركات اليوم.</p> : movements.slice(0, 30).map((row) => (
+          <div className="ledger-row" key={String(row.id)}>
+            <div className="ledger-main">
+              <strong>{movementLabel(row.kind)}</strong>
+              <span>{String(row.reason || 'بدون بيان')}</span>
+              <span>{formatTime(String(row.created_at ?? ''))}</span>
+            </div>
+            <div className="ledger-value">
+              <b className={row.kind === 'out' || row.kind === 'withdraw' ? 'negative' : 'positive'}>
+                {row.kind === 'out' || row.kind === 'withdraw' ? '−' : '+'}{formatMoney(asNumber(row.amount))}
+              </b>
+            </div>
+          </div>
+        ))}
+      </section>
+      <section className="card report-block">
+        <div className="card-heading"><h2>سحوبات الأصناف</h2><span>{formatNumber(withdrawals.length, 0)}</span></div>
+        {withdrawals.length === 0 ? <p className="muted">لا توجد سحوبات اليوم.</p> : withdrawals.slice(0, 20).map((row) => (
+          <div className="ledger-row" key={String(row.id)}>
+            <div className="ledger-main">
+              <strong>{String(row.product_name ?? 'صنف')} × {formatNumber(asNumber(row.quantity), 0)}</strong>
+              <span>{String(row.reason || 'بدون بيان')}</span>
+            </div>
+            <div className="ledger-value"><b className="negative">{formatMoney(asNumber(row.total))}</b></div>
+          </div>
+        ))}
+      </section>
+      <section className="card report-block">
+        <div className="card-heading">
+          <div className="settings-title"><Users size={18} /><h2>العملاء والآجل</h2></div>
+          <button className="outline-button compact-button" type="button" onClick={onAddCustomer}>
+            <UserPlus size={15} /> عميل جديد
+          </button>
+        </div>
+        {balances.length === 0 ? <p className="muted">لا يوجد عملاء حتى الآن.</p> : balances.map((customer) => (
+          <div className="ledger-row" key={customer.id || customer.name}>
+            <div className="ledger-main">
+              <strong>{customer.name}</strong>
+              <span>آجل {formatMoney(customer.charged)} · مدفوع {formatMoney(customer.paid)}</span>
+            </div>
+            <div className="ledger-value">
+              <b className={customer.balance > 0 ? 'negative' : 'positive'}>{formatMoney(customer.balance)}</b>
+              <div className="room-actions">
+                <button className="room-button" type="button" disabled={!shiftReady} onClick={() => onCredit(customer, 'credit_charge')}>آجل</button>
+                <button className="room-button room-button-reserved" type="button" disabled={!shiftReady} onClick={() => onCredit(customer, 'credit_payment')}>سداد</button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </section>
+    </>
+  )
+}
+
 function InventoryScreen({ data }: { data: ViewData }) {
   const products = [...entityRows(data, 'products')].sort(
     (left, right) => String(left.name ?? '').localeCompare(String(right.name ?? ''), 'ar'),
@@ -1422,13 +2215,25 @@ function InventoryScreen({ data }: { data: ViewData }) {
   )
 }
 
-function ReportsScreen({ data, day, week }: { data: ViewData; day: Summary; week: Summary }) {
+function ReportsScreen({
+  data, day, week, shiftReady, onOpen,
+}: {
+  data: ViewData
+  day: Summary
+  week: Summary
+  shiftReady: boolean
+  onOpen: (dialog: Dialog) => void
+}) {
   const [section, setSection] = useState<'reports' | 'accounts'>('reports')
   const orderedProducts = topProducts(data.rows)
   const shifts = shiftLedger(data.rows)
   const todayMovements = rowsOf(data.rows, 'cash_movements')
     .filter((row) => isToday(row.created_at))
     .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))
+  const todayWithdrawals = rowsOf(data.rows, 'employee_product_withdrawals')
+    .filter((row) => isToday(row.created_at))
+    .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)))
+  const todayAdvances = todayMovements.filter((row) => row.kind === 'withdraw')
   return (
     <>
       <PageHeading title="التقارير والحسابات" subtitle="ملخص الصالة والكافيه من آخر مزامنة" />
@@ -1467,6 +2272,20 @@ function ReportsScreen({ data, day, week }: { data: ViewData; day: Summary; week
             <ReportRow label="الصافي" value={formatMoney(week.net)} strong />
             <ReportRow label="جلسات منتهية" value={formatNumber(week.sessionsEnded, 0)} />
             <ReportRow label="فواتير الكافيه" value={formatNumber(week.salesCount, 0)} />
+          </section>
+          <section className="card report-block">
+            <div className="card-heading"><h2>مديونيات العملاء</h2><CreditCard size={18} /></div>
+            {customerBalances(data.rows).filter((customer) => customer.balance !== 0).length === 0
+              ? <p className="muted">لا توجد مديونيات.</p>
+              : customerBalances(data.rows)
+                .filter((customer) => customer.balance !== 0)
+                .map((customer) => (
+                  <ReportRow
+                    key={customer.id || customer.name}
+                    label={customer.name}
+                    value={formatMoney(customer.balance)}
+                  />
+                ))}
           </section>
           <section className="card report-block">
             <div className="card-heading"><h2>أكثر المنتجات</h2><Package size={18} /></div>
@@ -1513,6 +2332,45 @@ function ReportsScreen({ data, day, week }: { data: ViewData; day: Summary; week
             <p className="report-note">كل وردية بتاريخها ووقت فتحها وقفلها والمحصّل فيها. الفتح والقفل يتمان من برنامج الكمبيوتر.</p>
           </section>
           <section className="card report-block">
+            <div className="card-heading"><h2>تسجيل حركة مالية</h2><Coins size={18} /></div>
+            <div className="quick-actions">
+              <QuickAction icon={<ArrowDownLeft />} label="سلفة" onClick={() => onOpen('advance')} disabled={!shiftReady} />
+              <QuickAction icon={<Package />} label="سحب صنف" onClick={() => onOpen('withdrawal')} disabled={!shiftReady} />
+              <QuickAction icon={<Plus />} label="إضافة رصيد" onClick={() => onOpen('balance_add')} disabled={!shiftReady} />
+              <QuickAction icon={<Minus />} label="سحب رصيد" onClick={() => onOpen('balance_withdraw')} disabled={!shiftReady} />
+            </div>
+            {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} من الكمبيوتر قبل تسجيل الحركات.</p>}
+          </section>
+          <section className="card report-block">
+            <div className="card-heading"><h2>سلف وسحوبات اليوم</h2><Wallet size={18} /></div>
+            {todayAdvances.length === 0 && todayWithdrawals.length === 0 ? (
+              <p className="muted">لا توجد سلف أو سحوبات اليوم.</p>
+            ) : (
+              <>
+                {todayAdvances.map((row) => (
+                  <div className="ledger-row" key={`advance-${String(row.id)}`}>
+                    <div className="ledger-main">
+                      <strong>سلفة</strong>
+                      <span>{String(row.reason || 'بدون بيان')}</span>
+                      <span>{formatTime(String(row.created_at ?? ''))}</span>
+                    </div>
+                    <div className="ledger-value"><b className="negative">−{formatMoney(asNumber(row.amount))}</b></div>
+                  </div>
+                ))}
+                {todayWithdrawals.map((row) => (
+                  <div className="ledger-row" key={`withdrawal-${String(row.id)}`}>
+                    <div className="ledger-main">
+                      <strong>سحب صنف</strong>
+                      <span>{String(row.product_name ?? 'صنف')} × {formatNumber(asNumber(row.quantity), 0)}{row.reason ? ` · ${String(row.reason)}` : ''}</span>
+                      <span>{formatTime(String(row.created_at ?? ''))}</span>
+                    </div>
+                    <div className="ledger-value"><b className="negative">{formatMoney(asNumber(row.total))}</b></div>
+                  </div>
+                ))}
+              </>
+            )}
+          </section>
+          <section className="card report-block">
             <div className="card-heading"><h2>حركة الخزنة اليوم</h2><ReceiptText size={18} /></div>
             {todayMovements.length === 0 ? <p className="muted">لا توجد حركات اليوم.</p> : todayMovements.slice(0, 20).map((row) => {
               const outflow = row.kind === 'out'
@@ -1545,7 +2403,9 @@ function ReportRow({ label, value, strong = false }: { label: string; value: str
 
 function SettingsScreen({
   identity, openShift, summary, pendingCount, busy, connectionText, fontScale, darkMode,
-  branchLocation, onSync, onTest, onFontScale, onDarkMode, onSaveBranchLocation, onOpenQueue, onSignOut,
+  minimumHour, onMinimumHour, sessionAlerts, onSessionAlerts, stockAlerts, onStockAlerts,
+  dailySummary, onDailySummary, branchLocation, syncedSettings, userName, onSync, onTest,
+  onFontScale, onDarkMode, onSaveBranchLocation, onSaveUserName, onOpenQueue, onSignOut,
 }: {
   identity: Identity
   openShift: Record<string, unknown> | null
@@ -1555,16 +2415,32 @@ function SettingsScreen({
   connectionText: string
   fontScale: number
   darkMode: boolean
+  minimumHour: boolean
+  onMinimumHour: (value: boolean) => void
+  sessionAlerts: boolean
+  onSessionAlerts: (value: boolean) => void
+  stockAlerts: boolean
+  onStockAlerts: (value: boolean) => void
+  dailySummary: boolean
+  onDailySummary: (value: boolean) => void
   branchLocation: string
+  syncedSettings: Record<string, unknown>
+  userName: string
   onSync: () => void
   onTest: () => void
   onFontScale: (value: number) => void
   onDarkMode: (value: boolean) => void
   onSaveBranchLocation: (value: string) => void
+  onSaveUserName: (value: string) => void
   onOpenQueue: () => void
   onSignOut: () => void
 }) {
   const [locationDraft, setLocationDraft] = useState(branchLocation)
+  const [nameDraft, setNameDraft] = useState(userName || identity.username || '')
+  const rates = (syncedSettings.booking_rates ?? {}) as Record<string, unknown>
+  const receipt = (syncedSettings.receipt ?? {}) as Record<string, unknown>
+  const users = Array.isArray(syncedSettings.users) ? syncedSettings.users as Record<string, unknown>[] : []
+  const logoData = typeof syncedSettings.logo_data === 'string' ? syncedSettings.logo_data : ''
   return (
     <>
       <PageHeading title="الإعدادات" subtitle="الحساب والوردية والمزامنة والعرض" />
@@ -1585,6 +2461,25 @@ function SettingsScreen({
         <SettingsRow label="الفرع" value={branchLabel(identity, branchLocation)} />
         <SettingsRow label="الدور" value={normalizeRole(identity.role)} />
         <SettingsRow label="رقم الجهاز" value={identity.device_id} dir="ltr" />
+        <div className="stack-form">
+          <label htmlFor="display-name">اسم المستخدم في الهيدر</label>
+          <input
+            id="display-name"
+            value={nameDraft}
+            maxLength={40}
+            placeholder="اسمك اللي يظهر في الترحيب"
+            onChange={(event) => setNameDraft(event.target.value)}
+          />
+          <button
+            type="button"
+            className="outline-button full-button"
+            onClick={() => onSaveUserName(nameDraft)}
+            disabled={busy || !nameDraft.trim() || nameDraft.trim() === (userName || identity.username || '').trim()}
+          >
+            حفظ اسم المستخدم
+          </button>
+          <p className="form-note">الاسم محفوظ مع جلسة التفعيل على الجهاز، وبيظهر في الهيدر بعد أي ريفريش.</p>
+        </div>
         <div className="stack-form">
           <label htmlFor="branch-location">موقع الفرع</label>
           <input
@@ -1615,6 +2510,7 @@ function SettingsScreen({
       <section className="card settings-section">
         <div className="settings-title"><RefreshCw size={19} /><h2>المزامنة</h2></div>
         <SettingsRow label="الحالة" value={connectionText} />
+        <SettingsRow label="آخر مزامنة" value={formatTime(summary?.last_sync_at)} />
         <SettingsRow label="آخر push" value={formatTime(summary?.last_push_at)} />
         <SettingsRow label="آخر pull" value={`${formatTime(summary?.last_pull_at)} · ${formatNumber(summary?.pulled ?? 0, 0)} عملية`} />
         <SettingsRow label="المنتظر" value={formatNumber(pendingCount, 0)} />
@@ -1639,6 +2535,56 @@ function SettingsScreen({
         {pendingCount > 0 && <p className="blocked-hint">الدفع والمصروفات لا تُرسل قبل توفر shift_id وuser_id صحيحين من الديسكتوب؛ افتح الطابور لعرض السبب وإعادة المحاولة.</p>}
       </section>
       <section className="card settings-section">
+        <div className="settings-title"><ReceiptText size={19} /><h2>إعدادات الكمبيوتر</h2></div>
+        {Object.keys(syncedSettings).length === 0 ? (
+          <p className="muted">لم تصل إعدادات الكمبيوتر بعد. اعمل مزامنة.</p>
+        ) : (
+          <>
+            <SettingsRow label="سعر المالتي" value={formatMoney(asNumber(rates.multi))} />
+            <SettingsRow label="سعر المباراة" value={formatMoney(asNumber(rates.per_visit))} />
+            <SettingsRow label="سعر الفردي" value={formatMoney(asNumber(rates.individual))} />
+            <SettingsRow label="اسم المكان على الفاتورة" value={String(receipt.business_name ?? '—')} />
+            <SettingsRow label="هاتف الفاتورة" value={String(receipt.phone ?? '—')} />
+            <SettingsRow label="مقاس الورق" value={String(receipt.paper_size ?? '—')} />
+            <SettingsRow label="نص أسفل الفاتورة" value={String(receipt.message ?? '—')} />
+            {logoData ? <img src={logoData} alt="شعار الفاتورة" className="synced-logo" /> : null}
+            <div className="settings-title"><Users size={17} /><h2>المستخدمون والصلاحيات</h2></div>
+            {users.length === 0 ? <p className="muted">لا يوجد مستخدمون في الإعدادات المرسلة.</p> : users.filter((user) => !user.is_deleted).map((user) => (
+              <div className="ledger-row" key={String(user.id ?? user.username)}>
+                <div className="ledger-main">
+                  <strong>{String(user.display_name ?? user.username ?? 'مستخدم')}</strong>
+                  <span>{normalizeRole(String(user.role ?? ''))} · {user.is_active === false ? 'موقوف' : 'نشط'}</span>
+                </div>
+                <div className="ledger-value">
+                  <span>{Array.isArray(user.permissions) && user.permissions.length ? `${user.permissions.length} صلاحية` : 'كل الصلاحيات'}</span>
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+      </section>
+      <section className="card settings-section">
+        <div className="settings-title"><Timer size={19} /><h2>إعدادات التشغيل</h2></div>
+        <SettingsRow label="أقل مدة محسوبة: ساعة كاملة" control={
+          <button className={`toggle ${minimumHour ? 'toggle-on' : ''}`} role="switch" aria-checked={minimumHour} onClick={() => onMinimumHour(!minimumHour)}><span /></button>
+        } />
+        <p className="setting-help">لو الجلسة أقل من ساعة، بتتحسب ساعة كاملة. الأكثر من ساعة بيتحسب بالدقيقة من غير تقريب.</p>
+        <SettingsRow label="تنبيه الجلسات المفتوحة" control={
+          <button className={`toggle ${sessionAlerts ? 'toggle-on' : ''}`} role="switch" aria-checked={sessionAlerts} onClick={() => onSessionAlerts(!sessionAlerts)}><span /></button>
+        } />
+        <p className="setting-help">بينبهك لو أوضة قعدت مفتوحة أكتر من ساعتين. مفيش إغلاق تلقائي.</p>
+        <SettingsRow label="تنبيه المخزون" control={
+          <button className={`toggle ${stockAlerts ? 'toggle-on' : ''}`} role="switch" aria-checked={stockAlerts} onClick={() => onStockAlerts(!stockAlerts)}><span /></button>
+        } />
+        <p className="setting-help">بينبهك لما صنف يقرّب يخلص. حد أدنى افتراضي 5.</p>
+        <SettingsRow label="ملخص يومي" control={
+          <button className={`toggle ${dailySummary ? 'toggle-on' : ''}`} role="switch" aria-checked={dailySummary} onClick={() => onDailySummary(!dailySummary)}><span /></button>
+        } />
+        <p className="setting-help">أول ما تفتح التطبيق، بتلاقي ملخص مبيعات أمس والمصروفات والسلف وعدد الجلسات، مرة في اليوم.</p>
+        <SettingsRow label="تراجع عن آخر حركة" value="متاح 5 دقايق" />
+        <p className="setting-help">يرجّع آخر سحب أو إضافة أو سلفة لو غلطت فيها، كحركة عكسية مسجلة مش حذف.</p>
+      </section>
+      <section className="card settings-section">
         <div className="settings-title"><Smartphone size={19} /><h2>العرض</h2></div>
         <SettingsRow
           label="الوضع الليلي"
@@ -1651,7 +2597,7 @@ function SettingsScreen({
       </section>
       <section className="card settings-section">
         <div className="settings-title"><Bell size={19} /><h2>عن التطبيق</h2></div>
-        <SettingsRow label="الإصدار" value="2.5.7 beta" />
+        <SettingsRow label="الإصدار" value={APP_VERSION} />
         <SettingsRow label="المطوّر" value="Hossam Eldenary" />
       </section>
     </>
@@ -1692,6 +2638,48 @@ function SessionForm({
       <input id="customer-name" name="customer_name" />
       <p className="form-note">لا تُنشأ قائمة أجهزة جديدة على السحابة؛ أدخل رقم الجهاز كما هو في الديسكتوب.</p>
       <button className="primary-button full-button" type="submit" disabled={!shiftReady}><Check size={18} /> فتح الجلسة</button>
+    </form>
+  )
+}
+
+function BookingForm({
+  room, busy, errorText, onSubmit,
+}: {
+  room: Room
+  busy: boolean
+  errorText: string
+  onSubmit: (values: { customerName: string; from: string }) => void
+}) {
+  const [customerName, setCustomerName] = useState('')
+  const [from, setFrom] = useState(() => new Date().toTimeString().slice(0, 5))
+  return (
+    <form
+      className="stack-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSubmit({ customerName: customerName.trim(), from })
+      }}
+    >
+      <p className="form-note">الأوضة: {room.name}</p>
+      <label htmlFor="booking-customer">اسم العميل <span className="muted">(اختياري)</span></label>
+      <input
+        id="booking-customer"
+        value={customerName}
+        onChange={(event) => setCustomerName(event.target.value)}
+        placeholder="بدون اسم"
+      />
+      <label htmlFor="booking-from">محجوزة من الساعة</label>
+      <input
+        id="booking-from"
+        type="time"
+        value={from}
+        onChange={(event) => setFrom(event.target.value)}
+        required
+      />
+      {errorText && <p className="inline-error" role="alert">{errorText}</p>}
+      <button className="primary-button full-button" type="submit" disabled={busy}>
+        <Check size={18} /> احجز
+      </button>
     </form>
   )
 }
@@ -1740,21 +2728,55 @@ function OrderForm({
   )
 }
 
+function TableOrderForm({
+  data, tab, onSubmit,
+}: {
+  data: ViewData
+  tab: Record<string, unknown>
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+}) {
+  const products = productChoices(data)
+  return (
+    <form className="stack-form" onSubmit={onSubmit}>
+      <p className="form-note">الطاولة: {cafeTableLabel(tab)}</p>
+      <label htmlFor="table-product">الصنف</label>
+      <select id="table-product" name="product_id" required defaultValue="">
+        <option value="" disabled>اختر الصنف</option>
+        {products.map((row) => (
+          <option key={String(row.id)} value={String(row.id)}>
+            {String(row.name ?? 'منتج')} — متاح {formatNumber(asNumber(row.quantity), 0)}
+          </option>
+        ))}
+      </select>
+      <label htmlFor="table-quantity">الكمية</label>
+      <input id="table-quantity" name="quantity" type="number" min="1" step="1" defaultValue="1" required />
+      <p className="form-note">الصنف يتحفظ في الطابور ويخصم من المخزون على الديسكتوب.</p>
+      <button className="primary-button full-button" type="submit"><Plus size={18} /> إضافة للطاولة</button>
+    </form>
+  )
+}
+
 function FinancialForm({
   mode, data, shiftReady, onSubmit,
 }: {
-  mode: 'payment' | 'expense'
+  mode: 'payment' | 'expense' | 'advance' | 'withdrawal' | 'balance_add' | 'balance_withdraw'
   data: ViewData
   shiftReady: boolean
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }) {
   const sessions = entityRows(data, 'sessions').filter(isOpenSession)
   const orders = activeTabs(data)
+  const products = productChoices(data)
   const [targetType, setTargetType] = useState<'session' | 'order'>('session')
   const [paymentMethod, setPaymentMethod] = useState('نقدي')
+  const needsAmount = mode !== 'withdrawal'
+  const noteLabel = mode === 'advance' ? 'سبب السلفة'
+    : mode === 'withdrawal' ? 'ملاحظة السحب (اختياري)'
+    : mode === 'expense' ? 'ملاحظة المصروف'
+    : 'ملاحظة (اختياري)'
   return (
     <form className="stack-form" onSubmit={onSubmit}>
-      {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} قبل تسجيل التحصيل أو المصروف.</p>}
+      {!shiftReady && <p className="blocked-hint">{SHIFT_REQUIRED} قبل تسجيل أي حركة مالية.</p>}
       {mode === 'payment' && <>
         <input type="hidden" name="target_type" value={targetType} />
         <label htmlFor="payment-target-type">التحصيل على</label>
@@ -1774,17 +2796,34 @@ function FinancialForm({
           <option>نقدي</option><option>بطاقة</option><option>محفظة إلكترونية</option>
         </select>
       </>}
-      {mode === 'expense' && <label htmlFor="expense-note">ملاحظة المصروف</label>}
-      {mode === 'expense' && <input id="expense-note" name="note" required />}
-      <label htmlFor="financial-amount">المبلغ</label>
-      <input id="financial-amount" name="amount" type="number" min="0.01" step="0.01" required />
-      {mode === 'payment' && <label htmlFor="payment-note">ملاحظة <span className="muted">(اختياري)</span></label>}
-      {mode === 'payment' && <input id="payment-note" name="note" />}
-      {mode === 'expense' && <input type="hidden" name="payment_method" value="" />}
+      {mode === 'withdrawal' && <>
+        <label htmlFor="withdrawal-product">الصنف</label>
+        <select id="withdrawal-product" name="product_id" required defaultValue="">
+          <option value="" disabled>اختر الصنف</option>
+          {products.map((row) => (
+            <option key={String(row.id)} value={String(row.id)}>
+              {String(row.name ?? 'منتج')} — متاح {formatNumber(asNumber(row.quantity), 0)}
+            </option>
+          ))}
+        </select>
+        <label htmlFor="withdrawal-quantity">الكمية</label>
+        <input id="withdrawal-quantity" name="quantity" type="number" min="1" step="1" defaultValue="1" required />
+      </>}
+      {needsAmount && <>
+        <label htmlFor="financial-amount">المبلغ</label>
+        <input id="financial-amount" name="amount" type="number" min="0.01" step="0.01" required />
+      </>}
+      <label htmlFor="financial-note">{noteLabel}</label>
+      <input id="financial-note" name="note" required={mode === 'expense' || mode === 'advance'} />
+      {mode !== 'payment' && <input type="hidden" name="payment_method" value="" />}
       <p className="form-note warning-note">
         {mode === 'payment'
           ? 'التحصيل يُسجَّل دفعة على الجلسة ويُرسل للسحابة ثم للديسكتوب عند توفر الاتصال.'
-          : 'المصروف يُرسل عند توفر shift_id وuser_id من وردية ظهرت في المزامنة؛ وإلا يظهر في الطابور بسببه.'}
+          : mode === 'advance'
+            ? 'السلفة تُسجل على صاحب الوردية الحالي وتُرسل للسحابة ثم للديسكتوب.'
+            : mode === 'withdrawal'
+              ? 'سحب الصنف يخصم من المخزون ويُرسل للسحابة ثم للديسكتوب.'
+              : 'الحركة تُرسل عند توفر shift_id وuser_id من وردية ظهرت في المزامنة؛ وإلا تظهر في الطابور بسببها.'}
       </p>
       <button className="primary-button full-button" type="submit" disabled={!shiftReady}><Check size={18} /> حفظ كعملية منتظرة</button>
     </form>
@@ -1799,6 +2838,22 @@ const OPERATION_LABELS: Record<string, string> = {
   order_cancel: 'إلغاء طلب',
   payment: 'تحصيل دفعة',
   expense_add: 'مصروف',
+  device_add: 'إضافة جهاز',
+  device_update: 'تعديل جهاز',
+  device_delete: 'حذف جهاز',
+  balance_add: 'إضافة رصيد',
+  balance_withdraw: 'سحب رصيد',
+  advance_add: 'سلفة',
+  withdrawal_add: 'سحب صنف',
+  product_add: 'إضافة منتج',
+  product_update: 'تعديل منتج',
+  product_delete: 'حذف منتج',
+  table_open: 'فتح طاولة',
+  table_order_add: 'إضافة صنف لطاولة',
+  table_close: 'قفل حساب طاولة',
+  customer_add: 'إضافة عميل',
+  credit_charge: 'آجل',
+  credit_payment: 'سداد آجل',
 }
 
 function operationAmount(operation: QueuedOperation): string | null {
@@ -1930,4 +2985,280 @@ function FinanceActivity({
 
 function EmptyState({ title, text }: { title: string; text: string }) {
   return <section className="empty-state"><span><Package size={24} /></span><strong>{title}</strong><p>{text}</p></section>
+}
+
+function ModeScreen({ onChoose }: { onChoose: (mode: AppMode) => void }) {
+  return (
+    <main className="mode-screen" dir="rtl">
+      <div className="mode-orbs" aria-hidden="true"><span /><span /><span /></div>
+      <section className="mode-card">
+        <img src={`${import.meta.env.BASE_URL}logo.svg`} className="brand-logo mode-logo" alt="WE Gaming" />
+        <p className="eyebrow">WE Gaming</p>
+        <h1>إزاي تحب تكمل؟</h1>
+        <p className="muted">نفس التطبيق لصاحب المكان وللعميل. اختار وضعك.</p>
+        <div className="mode-choices">
+          <button type="button" className="mode-choice mode-owner" onClick={() => onChoose('owner')}>
+            <span className="mode-icon"><ShieldCheck size={25} /></span>
+            <span><b>دخول صاحب المكان</b><small>كود الربط وكل شاشات الإدارة</small></span>
+            <ChevronLeft size={20} />
+          </button>
+          <button type="button" className="mode-choice mode-customer" onClick={() => onChoose('customer')}>
+            <span className="mode-icon"><CalendarClock size={25} /></span>
+            <span><b>احجز أوضة</b><small>شوف المتاح، اختار الوقت، وابعت طلب</small></span>
+            <ChevronLeft size={20} />
+          </button>
+        </div>
+        <p className="developer-credit">Developed by Hossam Eldenary</p>
+      </section>
+    </main>
+  )
+}
+
+function bookingStatusLabel(status: string): { text: string; tone: string } {
+  if (status === 'approved') return { text: 'تمت الموافقة', tone: 'approved' }
+  if (status === 'rejected') return { text: 'تم الرفض', tone: 'rejected' }
+  if (status === 'cancelled') return { text: 'ملغي', tone: 'cancelled' }
+  if (status === 'cancel_pending') return { text: 'جاري الإلغاء', tone: 'pending' }
+  if (status === 'queued') return { text: 'منتظر الإرسال', tone: 'pending' }
+  return { text: 'منتظر الموافقة', tone: 'pending' }
+}
+
+function defaultBookingStart(): string {
+  const date = new Date(Date.now() + 60 * 60 * 1000)
+  date.setMinutes(Math.ceil(date.getMinutes() / 15) * 15, 0, 0)
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 16)
+}
+
+function CustomerApp({ onExit }: { onExit: () => void }) {
+  const [profile, setProfile] = useState<CustomerProfile | null>(() => readCustomerProfile())
+  const [name, setName] = useState(profile?.name ?? '')
+  const [phone, setPhone] = useState(profile?.phone ?? '')
+  const [rooms, setRooms] = useState<PublicRoom[]>(() => readCachedRooms())
+  const [requests, setRequests] = useState<QueuedBooking[]>([])
+  const [roomId, setRoomId] = useState(() => readCachedRooms()[0]?.device_id ?? '')
+  const [startAt, setStartAt] = useState(defaultBookingStart)
+  const [minutes, setMinutes] = useState(60)
+  const [busy, setBusy] = useState(false)
+  const [loadingRooms, setLoadingRooms] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  const reloadRequests = useCallback(async () => {
+    setRequests(await customerQueueRows())
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void (async () => {
+      try {
+        const loaded = await fetchPublicRooms()
+        if (!active) return
+        setRooms(loaded)
+        setRoomId((current) => current && loaded.some((room) => room.device_id === current)
+          ? current : loaded[0]?.device_id ?? '')
+      } catch (loadError) {
+        // لو فيه أوض محفوظة من آخر فتح، نكمل بيها بدل ما نغطي الشاشة بخطأ الشبكة.
+        if (active && readCachedRooms().length === 0) {
+          setError(`تعذر تحميل الأوض المتاحة. ${friendlyError(loadError)}`)
+        }
+      } finally {
+        if (active) setLoadingRooms(false)
+      }
+      try {
+        if (navigator.onLine) await syncCustomerQueue()
+        await refreshCustomerStatuses()
+      } catch {
+        // الطلبات المحفوظة تفضل في الطابور.
+      }
+      if (active) await reloadRequests()
+    })()
+    return () => { active = false }
+  }, [reloadRequests])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (!navigator.onLine) return
+      void syncCustomerQueue().then(() => refreshCustomerStatuses()).then(reloadRequests).catch(() => {})
+    }, 20_000)
+    return () => window.clearInterval(timer)
+  }, [reloadRequests])
+
+  async function saveProfile() {
+    const cleanName = name.trim()
+    const cleanPhone = phone.replace(/[^\d+]/g, '')
+    if (cleanName.length < 2) {
+      setError('اكتب اسمك.')
+      return null
+    }
+    if (cleanPhone.length < 8) {
+      setError('اكتب رقم تليفون صحيح.')
+      return null
+    }
+    const next = { name: cleanName, phone: cleanPhone }
+    saveCustomerProfile(next)
+    setProfile(next)
+    setError('')
+    return next
+  }
+
+  async function submitRequest(event: FormEvent) {
+    event.preventDefault()
+    const saved = profile ?? await saveProfile()
+    if (!saved) return
+    const room = rooms.find((item) => item.device_id === roomId)
+    if (!room) {
+      setError('اختار أوضة متاحة.')
+      return
+    }
+    const start = new Date(startAt)
+    if (Number.isNaN(start.getTime()) || start.getTime() <= Date.now()) {
+      setError('اختار وقتًا في المستقبل.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const clientRef = newId()
+      await enqueueOperation(buildBookingRequestOperation({
+        branch_id: room.branch_id,
+        device_id: room.device_id,
+        client_ref: clientRef,
+        name: saved.name,
+        phone: saved.phone,
+        start_at: start.toISOString(),
+        minutes,
+      }))
+      await reloadRequests()
+      setNotice('تم حفظ طلب الحجز. هيتبعت لما يكون فيه اتصال، وتقدر تتابع حالته هنا.')
+      if (navigator.onLine) {
+        await syncCustomerQueue()
+        await refreshCustomerStatuses()
+        await reloadRequests()
+      }
+    } catch (submitError) {
+      setError(`تعذر حفظ الطلب: ${friendlyError(submitError)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancelRequest(request: QueuedBooking) {
+    const clientRef = String(request.payload.client_ref ?? '')
+    if (!clientRef) return
+    setBusy(true)
+    setError('')
+    try {
+      await enqueueOperation(buildBookingCancelOperation(clientRef))
+      await reloadRequests()
+      setNotice('تم تسجيل طلب الإلغاء. لن يتم قبل وقت الحجز.')
+      if (navigator.onLine) await syncCustomerQueue()
+      await refreshCustomerStatuses()
+      await reloadRequests()
+    } catch (cancelError) {
+      setError(`تعذر إلغاء الطلب: ${friendlyError(cancelError)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="customer-shell" dir="rtl">
+      <header className="customer-header">
+        <button type="button" className="back-link" onClick={onExit}><ArrowRight size={15} /> تغيير الوضع</button>
+        <div className="brand-lockup">
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} className="brand-logo" alt="" />
+          <div><strong>WE Gaming</strong><span>حجز الأوض</span></div>
+        </div>
+        {profile && (
+          <button type="button" className="customer-profile-chip" onClick={() => setProfile(null)}>
+            {profile.name}
+          </button>
+        )}
+      </header>
+
+      <section className="customer-hero">
+        <p className="eyebrow">احجز مكانك</p>
+        <h1>اختار الأوضة والوقت</h1>
+        <p>مفيش حساب ومفيش كود. الاسم ورقم التليفون بس.</p>
+      </section>
+
+      {error && <div className="notice notice-error">{error}<button type="button" onClick={() => setError('')}><X size={15} /></button></div>}
+      {notice && <div className="notice notice-success">{notice}<button type="button" onClick={() => setNotice('')}><X size={15} /></button></div>}
+
+      {!profile && (
+        <section className="card customer-register">
+          <div className="card-heading"><h2>سجل بياناتك</h2><UserPlus size={18} /></div>
+          <p className="muted">البيانات دي بتتبعت لصاحب المكان عشان يأكد الحجز.</p>
+          <label>الاسم<input value={name} onChange={(event) => setName(event.target.value)} placeholder="اسمك" maxLength={60} /></label>
+          <label>رقم التليفون<input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="01xxxxxxxxx" inputMode="tel" dir="ltr" maxLength={20} /></label>
+          <button type="button" className="primary-button full-button" onClick={() => void saveProfile()} disabled={busy}>
+            <Phone size={17} /> حفظ البيانات
+          </button>
+        </section>
+      )}
+
+      <section className="card customer-rooms-card">
+        <div className="card-heading"><h2>الأوض المتاحة</h2><span>{formatNumber(rooms.length, 0)}</span></div>
+        {loadingRooms && rooms.length === 0 && <p className="muted">جارٍ تحميل الأوض…</p>}
+        {!loadingRooms && rooms.length === 0 && <p className="blocked-hint">لا توجد أوض متاحة الآن. جرّب تحديث الصفحة بعد قليل.</p>}
+        <div className="customer-room-grid">
+          {rooms.map((room) => (
+            <button type="button" key={room.device_id}
+              className={`customer-room ${roomId === room.device_id ? 'is-selected' : ''}`}
+              onClick={() => setRoomId(room.device_id)}>
+              <span className="customer-room-icon"><Gamepad2 size={19} /></span>
+              <b>{room.name}</b>
+              <small>{room.branch_name || 'الفرع'} · {room.category || 'أوضة'}</small>
+              <strong>{formatMoney(room.hourly_rate)} <small>/ ساعة</small></strong>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <form className="card customer-form" onSubmit={(event) => void submitRequest(event)}>
+        <div className="card-heading"><h2>طلب حجز</h2><CalendarClock size={18} /></div>
+        <div className="form-grid two">
+          <label>وقت الحجز<input type="datetime-local" value={startAt} onChange={(event) => setStartAt(event.target.value)} required /></label>
+          <label>المدة<select value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
+            <option value={60}>ساعة</option><option value={90}>ساعة ونصف</option><option value={120}>ساعتين</option>
+          </select></label>
+        </div>
+        <p className="muted customer-summary">
+          {rooms.find((room) => room.device_id === roomId)?.name ?? 'اختار أوضة'} · {formatTime(startAt)} · {minutes} دقيقة
+        </p>
+        <button type="submit" className="primary-button full-button" disabled={busy || !profile || !roomId}>
+          <Send size={17} /> {busy ? 'جارٍ الحفظ…' : 'ابعت طلب الحجز'}
+        </button>
+      </form>
+
+      <section className="card customer-requests">
+        <div className="card-heading"><h2>طلباتي</h2><span>{formatNumber(requests.length, 0)}</span></div>
+        {requests.length === 0 && <p className="empty-inline">لسه مفيش طلبات. ابعت أول طلب.</p>}
+        {requests.map((request) => {
+          const label = bookingStatusLabel(request.status)
+          const start = String(request.payload.start_at ?? '')
+          const canCancel = request.status !== 'approved' && request.status !== 'rejected'
+            && request.status !== 'cancelled' && request.kind !== 'booking_cancel'
+            && Date.parse(start) > Date.now()
+          return (
+            <article className="customer-request" key={request.op_id}>
+              <div className="customer-request-main">
+                <b>{String(request.payload.name ?? profile?.name ?? '')}</b>
+                <span>{formatTime(start)} · {String(request.payload.minutes ?? 60)} دقيقة</span>
+                <small>{request.error ?? 'محفوظ على الجهاز'}</small>
+              </div>
+              <span className={`booking-state ${label.tone}`}>{label.tone === 'approved' ? <CheckCircle2 size={14} /> : label.tone === 'rejected' ? <XCircle size={14} /> : <Clock3 size={14} />}{label.text}</span>
+              {canCancel && <button type="button" className="outline-button" onClick={() => void cancelRequest(request)} disabled={busy}><Ban size={14} /> إلغاء</button>}
+            </article>
+          )
+        })}
+      </section>
+
+      <footer className="customer-footer">
+        <BadgeCheck size={16} /> طلبك بيوصل لصاحب المكان أول ما النت يرجع.
+      </footer>
+    </main>
+  )
 }

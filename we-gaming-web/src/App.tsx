@@ -173,7 +173,7 @@ const content = {
     loginError: 'تعذر تسجيل الدخول', emptyState: 'لا توجد بيانات لعرضها بعد.',
     active: 'نشط', inactive: 'غير نشط', selected: 'محدد', chooseBranch: 'اختر فرعًا لعرض أجهزته وجلساته.',
     recorded: 'رسوم مسجلة', hours: 'س', appMenu: 'القائمة', closeMenu: 'إغلاق القائمة',
-    welcome: 'مرحبًا بعودتك', dashboardCaption: 'ملخص تشغيلي من بيانات الفروع',
+    welcome: 'مرحبا بك مرة أخرى', welcomeFirst: 'مرحبا', dashboardCaption: 'ملخص تشغيلي من بيانات الفروع',
     sessionsRecorded: 'جلسة مسجلة', noActivity: 'لا توجد رسوم جلسات مسجلة في هذه الفترة.',
     status: 'الحالة', category: 'الفئة', noCustomer: 'بدون اسم عميل',
   },
@@ -219,7 +219,7 @@ const content = {
     active: 'Active', inactive: 'Inactive', selected: 'Selected',
     chooseBranch: 'Choose a branch to view its devices and sessions.',
     recorded: 'Recorded charges', hours: 'h', appMenu: 'Menu', closeMenu: 'Close menu',
-    welcome: 'Welcome back', dashboardCaption: 'An operational summary from branch data',
+    welcome: 'Welcome back', welcomeFirst: 'Welcome', dashboardCaption: 'An operational summary from branch data',
     sessionsRecorded: 'sessions recorded', noActivity: 'No session charges recorded during this period.',
     status: 'Status', category: 'Category', noCustomer: 'No customer name',
   },
@@ -281,6 +281,14 @@ function App() {
   const [password, setPassword] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const dataRequest = useRef(0)
+  // أول دخول بيقول «مرحبا»، وأي دخول بعد كده «مرحبا بك مرة أخرى».
+  // الحالة محفوظة في localStorage عشان تفضل بعد الريفريش.
+  const [returningVisit] = useState(() => localStorage.getItem('wg-welcome-seen') === '1')
+  const welcomeLabel = returningVisit ? t.welcome : t.welcomeFirst
+
+  useEffect(() => {
+    if (user) localStorage.setItem('wg-welcome-seen', '1')
+  }, [user])
 
   const setLocale = (locale: Language) => {
     localStorage.setItem('wg-language', locale)
@@ -557,7 +565,7 @@ function App() {
           <strong>WE Gaming</strong>
         </div>
         <div className="auth-icon"><Shield size={22} /></div>
-        <p className="eyebrow">{t.welcome}</p>
+        <p className="eyebrow">{welcomeLabel}</p>
         <h1>{t.loginTitle}</h1>
         <p className="muted">{t.loginSub}</p>
         <div className="login-connection" role="status"><Wifi size={15} />
@@ -644,7 +652,7 @@ function App() {
         {!loading && !dataError && branches.length === 0 && <div className="alert empty-alert"><Building2 size={20} /><span>{t.noBranches}</span></div>}
 
         {hasContentToShow && section === 'dashboard' && <Dashboard
-          t={t} branchCount={visibleBranches.length} devices={visibleDevices} sessions={visibleSessions}
+          t={{ ...t, welcome: welcomeLabel }} branchCount={visibleBranches.length} devices={visibleDevices} sessions={visibleSessions}
           products={visibleProducts} revenue={todaysRevenue} stock={totalStock} onNavigate={navigate}
           language={language} sessionsById={sessionsById} now={now} connectionLabel={connectionLabel}
         />}

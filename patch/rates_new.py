@@ -17,6 +17,10 @@
 
 from __future__ import annotations
 
+from . import theme_constants
+
+from . import theme
+
 import sys
 
 from PySide6.QtWidgets import QBoxLayout, QDoubleSpinBox, QLabel
@@ -131,7 +135,9 @@ def _add_console_field(page) -> bool:
     if sibling is not None:
         title.setObjectName(sibling.objectName())
         title.setStyleSheet(sibling.styleSheet())
-        title.setFont(sibling.font())
+        _font = sibling.font()
+        _font.setFamily("Cairo")
+        title.setFont(_font)
         title.setWordWrap(sibling.wordWrap())
         title.setSizePolicy(sibling.sizePolicy())
         title.setAlignment(sibling.alignment())

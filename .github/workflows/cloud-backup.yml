@@ -1,0 +1,90 @@
+name: Cloud backup
+
+# نسخة احتياطية يومية من بيانات Supabase كلها.
+# نتيجة كل يوم: ملف dump واحد محفوظ في Artifacts لمدة 30 يوم.
+on:
+  schedule:
+    - cron: '15 2 * * *'   # 02:15 UTC كل يوم
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-backup
+  cancel-in-progress: false
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the secret exists
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "SUPABASE_DB_URL is missing. Add it in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Make the backup file name
+        id: stamp
+        run: echo "name=supabase-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+
+      - name: Dump all data
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -o pipefail
+          STAMP="${{ steps.stamp.outputs.name }}"
+          pg_dump "$DB_URL" \
+            --format=custom \
+            --no-owner \
+            --no-privileges \
+            --file="$STAMP.dump"
+          gzip -9 "$STAMP.dump"
+          ls -lh "$STAMP.dump.gz"
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+
+      - name: Check the dump is readable
+        run: |
+          gunzip -c "$STAMP.dump.gz" > check.dump
+          pg_restore --list check.dump > /dev/null
+          echo "restore list OK"
+          echo "tables in dump: $(pg_restore --list check.dump | grep -c 'TABLE DATA')"
+
+      - name: Save the file for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.stamp.outputs.name }}
+          path: ${{ steps.stamp.outputs.name }}.dump.gz
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Keep the last 30 daily files only
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const keep = 30
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+            })
+            const backups = artifacts
+              .filter((item) => item.name.startsWith('supabase-') && !item.expired)
+              .sort((a, b) => b.created_at.localeCompare(a.created_at))
+            for (const old of backups.slice(keep)) {
+              await github.rest.actions.deleteArtifact({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                artifact_id: old.id,
+              })
+              core.info(`deleted ${old.name}`)
+            }
+            core.info(`kept ${Math.min(backups.length, keep)} backups`)

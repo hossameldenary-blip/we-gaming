@@ -10,6 +10,21 @@ export type Entity =
   | 'cash_movements'
   | 'shifts'
   | 'branch_settings'
+  | 'devices'
+  | 'employee_product_withdrawals'
+  | 'sale_items'
+  | 'expenses'
+  | 'cafe_tables'
+  | 'customers'
+  | 'customer_credits'
+  | 'purchases'
+  | 'purchase_items'
+  | 'stock_adjustments'
+  | 'session_time_log'
+  | 'session_transfer_log'
+  | 'order_edit_log'
+  | 'qr_orders'
+  | 'qr_order_items'
 
 export type OperationKind =
   | 'session_open'
@@ -21,6 +36,24 @@ export type OperationKind =
   | 'expense_add'
   | 'shift_open'
   | 'shift_close'
+  | 'device_add'
+  | 'device_update'
+  | 'device_delete'
+  | 'balance_withdraw'
+  | 'balance_add'
+  | 'advance_add'
+  | 'withdrawal_add'
+  | 'product_add'
+  | 'product_update'
+  | 'product_delete'
+  | 'table_open'
+  | 'table_order_add'
+  | 'table_close'
+  | 'customer_add'
+  | 'credit_charge'
+  | 'credit_payment'
+  | 'booking_request'
+  | 'booking_cancel'
 
 export type RowChange = {
   position: number
@@ -33,6 +66,9 @@ export type RowChange = {
 export type CloudOperation = {
   op_id: string
   seq: number
+  /** الفرع والجهاز اللي بيتبعتوا مع العملية للسحابة. */
+  branch_id?: string
+  device_id?: string
   kind: OperationKind
   payload: Record<string, unknown>
   status: 'applied'
@@ -62,6 +98,8 @@ export type Identity = {
   branch_name?: string
   activation_code: string
   fingerprint: string
+  /** الاسم اللي بيتسجل مع كود التفعيل ويظهر في الهيدر. */
+  username?: string
   shift_id?: number
   user_id?: number
 }
@@ -83,6 +121,7 @@ export type SyncSummary = {
   branch: string
   last_push_at: string | null
   last_pull_at: string | null
+  last_sync_at?: string | null
   error?: string
   warning?: string
   conflicts?: number

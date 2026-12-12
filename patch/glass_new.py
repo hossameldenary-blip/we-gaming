@@ -9,6 +9,10 @@ resizes the window from its edges.
 
 from __future__ import annotations
 
+from . import theme_constants
+
+from . import theme
+
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt, QTimer
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
@@ -26,21 +30,21 @@ from PySide6.QtWidgets import (
 
 MARGIN = 16
 TITLE_HEIGHT = 40
-RADIUS = 26
+RADIUS = 14
 EDGE_BAND = 8
 
 GLASS_DARK = {
-    "card": "rgba(8, 13, 26, 0.86)",
-    "edge": "rgba(59, 130, 246, 0.42)",
-    "glow": (37, 99, 235, 96),
-    "title": "#f8fafc",
-    "muted": "#8fa6c4",
-    "caption": "rgba(255, 255, 255, 0.05)",
-    "button": "rgba(255, 255, 255, 0.07)",
-    "button_hover": "rgba(255, 255, 255, 0.16)",
-    "button_text": "#e8f0ff",
-    "close_hover": "#dc2626",
-    "rule": "rgba(59, 130, 246, 0.28)",
+    "card": theme_constants.BG,
+    "edge": "rgba(108, 92, 231, 0.40)",
+    "glow": (108, 92, 231, 72),
+    "title": "#F8FAFC",
+    "muted": theme_constants.MUTED,
+    "caption": theme_constants.CARD,
+    "button": "rgba(255, 255, 255, 0.06)",
+    "button_hover": "rgba(108, 92, 231, 0.25)",
+    "button_text": "#F8FAFC",
+    "close_hover": theme_constants.DANGER,
+    "rule": "#2A3150",
 }
 
 GLASS_LIGHT = {
@@ -104,14 +108,16 @@ QLabel#GlassTitleText {{
     background-color: transparent;
     border: none;
     color: {g["title"]};
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
     font-size: 13px;
-    font-weight: 800;
+    font-weight: 700;
 }}
 QLabel#GlassBrand {{
     background-color: transparent;
     border: none;
     color: {g["muted"]};
-    font-size: 11px;
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+    font-size: 13px;
     font-weight: 700;
 }}
 QFrame#GlassRule {{
@@ -123,10 +129,11 @@ QFrame#GlassRule {{
 QPushButton#GlassCaptionButton, QPushButton#GlassCloseButton {{
     background-color: {g["button"]};
     border: none;
-    border-radius: 9px;
+    border-radius: 10px;
     color: {g["button_text"]};
-    font-size: 15px;
-    font-weight: 800;
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+    font-size: 13px;
+    font-weight: 700;
     /* قواعد QPushButton العامة (min-height 38 + padding 8) كانت بتغلّب
        setFixedSize فالأزرار بتطلع 56 بكسل جوّه شريط 40 بكسل، و min-width: 0
        خلّت الشريط يضغط زر القفل لـ16 بكسل في الديالوجات؛ فالمقاس صريح هنا.

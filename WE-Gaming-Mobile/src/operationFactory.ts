@@ -74,7 +74,9 @@ export function assignCloudSequence(
 }
 
 export function pushableOperations(operations: QueuedOperation[]): QueuedOperation[] {
-  return operations.filter((operation) => operation.ready)
+  // طلبات العميل ليها مسار RPC منفصل ومش بتتبع لبucket عمليات الفرع.
+  return operations.filter((operation) => operation.ready
+    && operation.kind !== 'booking_request' && operation.kind !== 'booking_cancel')
 }
 
 export function isSequenceConflict(message: string): boolean {

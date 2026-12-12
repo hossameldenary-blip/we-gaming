@@ -23,7 +23,9 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import mimetypes
 import os
 import sys
 from contextlib import contextmanager
@@ -35,15 +37,36 @@ SCHEMA_VERSION = 1
 # الجداول اللي بيتسجل عليها. أي جدول مش موجود في القاعدة بيتخطى.
 JOURNAL_TABLES = (
     "sessions",
+    "devices",
     "device_tabs",
     "device_tab_items",
     "table_tabs",
     "table_tab_items",
     "session_deposits",
     "sales",
+    "sale_items",
     "products",
     "cash_movements",
     "shifts",
+    "employee_product_withdrawals",
+    "expenses",
+    "purchases",
+    "purchase_items",
+    "stock_adjustments",
+    "session_time_log",
+    "session_transfer_log",
+    "order_edit_log",
+    "qr_orders",
+    "qr_order_items",
+    "cafe_tables",
+    "customers",
+    "customer_credits",
+)
+
+# الأعمدة الحقيقية لجدول devices اللي يُرسل إلى السحابة.
+DEVICE_COLUMNS = (
+    "id", "name", "hourly_rate", "sort_order", "category",
+    "maintenance", "is_active", "is_archived",
 )
 
 # الدوال اللي بتتلف في Database لو حبينا نفعّل التسجيل التلقائي.
@@ -59,6 +82,8 @@ MONEY_METHODS = (
     "complete_sale",
     "open_shift",
     "close_shift",
+    "add_cafe_table",
+    "update_cafe_table",
 )
 
 SETTING_TENANT = "tenant_id"
@@ -284,6 +309,20 @@ def ensure_schema(db, force: bool = False) -> bool:
         CREATE TRIGGER IF NOT EXISTS op_intents_no_delete
         BEFORE DELETE ON op_intents
         BEGIN SELECT RAISE(ABORT, 'op_intents is append-only'); END;
+
+        CREATE TABLE IF NOT EXISTS customer_credits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            customer_id INTEGER NOT NULL,
+            customer_name TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL CHECK(kind IN ('charge', 'payment')),
+            amount REAL NOT NULL DEFAULT 0,
+            note TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            shift_id INTEGER,
+            user_id INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS ix_customer_credits_customer
+            ON customer_credits(customer_id);
         """
     )
     built = 0
@@ -294,6 +333,9 @@ def ensure_schema(db, force: bool = False) -> bool:
             (name, kind) for name, kind in _columns(db, table)
             if "BLOB" not in str(kind).upper()
         ]
+        if table == "devices":
+            allowed = set(DEVICE_COLUMNS)
+            columns = [(name, kind) for name, kind in columns if name in allowed]
         if not columns:
             continue
         for event in ("INSERT", "UPDATE", "DELETE"):
@@ -354,7 +396,7 @@ def _op_from_row(row) -> Op:
 
 def begin(db, kind: str, payload=None, user=None, device_id=None,
           tenant: str | None = None, branch: str | None = None,
-          op_id: str | None = None) -> Op:
+          op_id: str | None = None, seq=None) -> Op:
     """بيكتب النيّة قبل أي تنفيذ، وبيرجّع العملية (أو اللي اتسجل قبل كده بنفس المعرّف)."""
     ensure_schema(db)
     op_id = str(op_id or _new_op_id())
@@ -366,10 +408,13 @@ def begin(db, kind: str, payload=None, user=None, device_id=None,
     connection = db._conn
     connection.execute("BEGIN IMMEDIATE")
     try:
-        seq = int(connection.execute(
-            "SELECT COALESCE(MAX(seq), 0) + 1 FROM op_intents WHERE tenant = ? AND branch = ?",
-            (tenant, branch),
-        ).fetchone()[0])
+        if seq is None:
+            seq = int(connection.execute(
+                "SELECT COALESCE(MAX(seq), 0) + 1 FROM op_intents WHERE tenant = ? AND branch = ?",
+                (tenant, branch),
+            ).fetchone()[0])
+        else:
+            seq = int(seq)
         connection.execute(
             """INSERT INTO op_intents(
                 op_id, tenant, branch, seq, kind, device_id, user_id, user_name,
@@ -748,6 +793,330 @@ def install_hooks(db_module=None, methods=MONEY_METHODS) -> int:
     return wrapped_count
 
 
+def install_device_hooks(db_module=None) -> int:
+    """يلف دوال الأجهزة بحيث كل تغيير يصبح عملية مسجّلة (device_add/update/delete).
+
+    يعتمد على triggers جدول devices، ويستخدم نفس آلية oplog (لا مسار جديد).
+    """
+    if db_module is None:
+        db_module = sys.modules.get("hossgaming.db")
+    if db_module is None:
+        return 0
+    database = getattr(db_module, "Database", None)
+    if database is None:
+        return 0
+
+    def _kind_for(method_name, args, kwargs):
+        if method_name == "delete_device":
+            return "device_delete"
+        if method_name in ("update_device", "set_device_active", "set_device_maintenance"):
+            return "device_update"
+        if method_name == "save_device_settings":
+            updates = args[0] if args else kwargs.get("updates")
+            additions = args[1] if len(args) > 1 else kwargs.get("additions")
+            has_updates = bool(updates)
+            has_additions = bool(additions)
+            if has_additions and not has_updates:
+                return "device_add"
+            return "device_update"
+        return "device_update"
+
+    wrapped_count = 0
+    for method_name in (
+        "delete_device", "save_device_settings", "set_device_active",
+        "set_device_maintenance", "update_device",
+    ):
+        original = getattr(database, method_name, None)
+        if original is None or getattr(original, "_oplog", False):
+            continue
+
+        def make(original_method, name):
+            def wrapped(self, *args, **kwargs):
+                kind = _kind_for(name, args, kwargs)
+                try:
+                    seq_value = last_seq(self) + 100000
+                except Exception:
+                    seq_value = None
+                with operation(
+                    self, kind,
+                    payload={"method": name},
+                    user=_active_user(),
+                    device_id=args[0] if args and isinstance(args[0], int) else None,
+                    seq=seq_value,
+                ):
+                    return original_method(self, *args, **kwargs)
+
+            wrapped._oplog = True
+            wrapped.__name__ = getattr(original_method, "__name__", name)
+            wrapped.__doc__ = getattr(original_method, "__doc__", None)
+            return wrapped
+
+        setattr(database, method_name, make(original, method_name))
+        wrapped_count += 1
+    return wrapped_count
+
+
+_SETTINGS_KEYS = (
+    "multi_hourly_rate", "per_visit_rate", "individual_hourly_rate",
+    "receipt_business_name", "receipt_phone", "receipt_paper_size",
+    "receipt_font_size", "receipt_logo_width", "receipt_message",
+    "receipt_logo", "brand_logo_path",
+)
+_LOGO_LIMIT = 180_000
+
+
+def _setting_map(db) -> dict:
+    try:
+        rows = db._conn.execute(
+            "SELECT key, value FROM app_settings WHERE key IN (%s)"
+            % ",".join("?" * len(_SETTINGS_KEYS)),
+            _SETTINGS_KEYS,
+        ).fetchall()
+    except Exception:
+        return {}
+    return {str(row[0]): str(row[1] or "") for row in rows}
+
+
+def _logo_data(settings: dict) -> str:
+    for key in ("receipt_logo", "brand_logo_path"):
+        path = str(settings.get(key) or "").strip()
+        if not path or not os.path.isfile(path):
+            continue
+        try:
+            if os.path.getsize(path) > _LOGO_LIMIT:
+                continue
+            with open(path, "rb") as handle:
+                encoded = base64.b64encode(handle.read()).decode("ascii")
+            mime = mimetypes.guess_type(path)[0] or "image/png"
+            return f"data:{mime};base64,{encoded}"
+        except OSError:
+            continue
+    return ""
+
+
+def _safe_users(db) -> list[dict]:
+    """بيانات المستخدمين الآمنة فقط: مفيش salt ولا password_hash."""
+    try:
+        users = db._conn.execute(
+            "SELECT id, username, display_name, role, is_active, is_deleted FROM users ORDER BY id"
+        ).fetchall()
+    except Exception:
+        return []
+    try:
+        permissions = {
+            int(row[0]): str(row[1] or "[]")
+            for row in db._conn.execute(
+                "SELECT user_id, permissions FROM employee_permissions"
+            ).fetchall()
+        }
+    except Exception:
+        permissions = {}
+    result = []
+    for row in users:
+        try:
+            parsed = json.loads(permissions.get(int(row[0]), "[]"))
+        except (TypeError, ValueError):
+            parsed = []
+        result.append({
+            "id": int(row[0]),
+            "username": str(row[1] or ""),
+            "display_name": str(row[2] or ""),
+            "role": str(row[3] or ""),
+            "is_active": bool(row[4]),
+            "is_deleted": bool(row[5]) if row[5] is not None else False,
+            "permissions": parsed if isinstance(parsed, list) else [],
+        })
+    return result
+
+
+def _branch_location(db) -> str:
+    try:
+        client = sys.modules.get("hossgaming.sync_client")
+        config = client.load_config(db) if client is not None else {}
+        value = str((config or {}).get("branch_location") or "").strip()
+        if value:
+            return value[:60]
+    except Exception:
+        pass
+    try:
+        row = db._conn.execute(
+            "SELECT value FROM sync_meta WHERE key = 'branch_location'"
+        ).fetchone()
+        return str(row[0] or "")[:60] if row else ""
+    except Exception:
+        return ""
+
+
+def branch_settings_snapshot(db) -> dict:
+    settings = _setting_map(db)
+    return {
+        "id": "main",
+        "location": _branch_location(db),
+        "booking_rates": {
+            "multi": float(settings.get("multi_hourly_rate") or 0),
+            "per_visit": float(settings.get("per_visit_rate") or 0),
+            "individual": float(settings.get("individual_hourly_rate") or 0),
+        },
+        "receipt": {
+            "business_name": settings.get("receipt_business_name", ""),
+            "phone": settings.get("receipt_phone", ""),
+            "paper_size": settings.get("receipt_paper_size", ""),
+            "font_size": settings.get("receipt_font_size", ""),
+            "logo_width": settings.get("receipt_logo_width", ""),
+            "message": settings.get("receipt_message", ""),
+        },
+        "logo_data": _logo_data(settings),
+        "users": _safe_users(db),
+    }
+
+
+def publish_branch_settings(db) -> None:
+    """بينشر إعدادات الفرع الآمنة للموبايل كعملية عادية في نفس السجل."""
+    ensure_schema(db)
+    snapshot = branch_settings_snapshot(db)
+    encoded = _dumps(snapshot)
+    try:
+        last = db._conn.execute(
+            "SELECT payload FROM op_journal WHERE kind = 'settings_sync' "
+            "ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    except Exception:
+        last = None
+    if last is not None and str(last[0] or "") == encoded:
+        return
+    record_change(
+        db, "settings_sync", "branch_settings", "main", "update", snapshot,
+    )
+
+
+def publish_missing_rows(db) -> int:
+    """ينشر العملاء والترابيزات الموجودين قبل التحديث، مرة واحدة لكل صف."""
+    ensure_schema(db)
+    published = 0
+    for table, kind, columns in (
+        ("cafe_tables", "cafe_table_add", "id, name, sort_order"),
+        ("customers", "customer_add", "id, name, created_at, updated_at"),
+    ):
+        try:
+            rows = db._conn.execute(
+                f"SELECT {columns} FROM {table} ORDER BY id"
+            ).fetchall()
+        except Exception:
+            continue
+        names = [item.strip() for item in columns.split(",")]
+        for row in rows:
+            entity_id = int(row[0])
+            existing = db._conn.execute(
+                "SELECT 1 FROM op_journal WHERE entity = ? AND entity_id = ? LIMIT 1",
+                (table, entity_id),
+            ).fetchone()
+            if existing is not None:
+                continue
+            snapshot = {name: value for name, value in zip(names, row)}
+            try:
+                record_change(db, kind, table, entity_id, "insert", snapshot)
+                published += 1
+            except Exception as exc:  # noqa: BLE001
+                _log("publish missing row failed:", exc)
+    return published
+
+
+def install_cafe_hooks(db_module=None) -> int:
+    """إضافة/تعديل ترابيزة من الديسكتوب يتحفظوا كعملية عادية."""
+    if db_module is None:
+        db_module = sys.modules.get("hossgaming.db")
+    database = getattr(db_module, "Database", None) if db_module is not None else None
+    if database is None:
+        return 0
+    wrapped_count = 0
+    for name, kind in (("add_cafe_table", "cafe_table_add"),
+                       ("update_cafe_table", "cafe_table_update")):
+        original = getattr(database, name, None)
+        if original is None or getattr(original, "_oplog_cafe", False):
+            continue
+
+        def make(original_method, op_kind):
+            def wrapped(self, *args, **kwargs):
+                with operation(self, op_kind, payload={"method": op_kind}):
+                    return original_method(self, *args, **kwargs)
+
+            wrapped._oplog_cafe = True
+            wrapped.__name__ = getattr(original_method, "__name__", "wrapped")
+            wrapped.__doc__ = getattr(original_method, "__doc__", None)
+            return wrapped
+
+        setattr(database, name, make(original, kind))
+        wrapped_count += 1
+    return wrapped_count
+
+
+def install_customer_hook() -> int:
+    """عميل جديد من شاشة الديسكتوب يتبعت للموبايل كعملية عادية."""
+    premium = sys.modules.get("hossgaming.premium")
+    original = getattr(premium, "add_customer", None) if premium is not None else None
+    if original is None or getattr(original, "_oplog_customer", False):
+        return 0
+
+    def wrapped(db, name, user=None):
+        customer_id = original(db, name, user=user)
+        try:
+            row = db._conn.execute(
+                "SELECT id, name, created_at, updated_at FROM customers WHERE id = ?",
+                (customer_id,),
+            ).fetchone()
+            if row is not None:
+                record_change(
+                    db, "customer_add", "customers", int(row[0]), "insert",
+                    {"id": int(row[0]), "name": str(row[1]),
+                     "created_at": str(row[2]), "updated_at": str(row[3])},
+                    user=user,
+                )
+        except Exception as exc:  # noqa: BLE001 — الحفظ نفسه ميتكسرش
+            _log("customer sync failed:", exc)
+        return customer_id
+
+    wrapped._oplog_customer = True
+    wrapped.__name__ = getattr(original, "__name__", "add_customer")
+    wrapped.__doc__ = getattr(original, "__doc__", None)
+    premium.add_customer = wrapped
+    return 1
+
+
+def install_settings_hooks(db_module=None) -> int:
+    """أي تعديل في الإعدادات أو المستخدمين يبعت نسخة آمنة للموبايل."""
+    if db_module is None:
+        db_module = sys.modules.get("hossgaming.db")
+    if db_module is None:
+        return 0
+    database = getattr(db_module, "Database", None)
+    if database is None:
+        return 0
+    wrapped_count = 0
+    for name in ("update_app_settings", "update_booking_rates", "add_user",
+                 "set_user_active", "save_employee_permissions"):
+        original = getattr(database, name, None)
+        if original is None or getattr(original, "_oplog_settings", False):
+            continue
+
+        def make(original_method):
+            def wrapped(self, *args, **kwargs):
+                result = original_method(self, *args, **kwargs)
+                try:
+                    publish_branch_settings(self)
+                except Exception as exc:  # noqa: BLE001 — الحفظ نفسه ميتكسرش
+                    _log("settings sync failed:", exc)
+                return result
+
+            wrapped._oplog_settings = True
+            wrapped.__name__ = getattr(original_method, "__name__", "wrapped")
+            wrapped.__doc__ = getattr(original_method, "__doc__", None)
+            return wrapped
+
+        setattr(database, name, make(original))
+        wrapped_count += 1
+    return wrapped_count
+
+
 def install() -> int:
     """نقطة التركيب كموديول patch: سجل + استرجاع + لف دوال الفلوس."""
     module = sys.modules.get("hossgaming.db")
@@ -765,10 +1134,16 @@ def install() -> int:
                 recovered = recover_pending(self)
                 if recovered:
                     _log(f"recovered {len(recovered)} pending operations")
+                existing = self._conn.execute(
+                    "SELECT 1 FROM op_journal WHERE kind = 'settings_sync' LIMIT 1"
+                ).fetchone()
+                if existing is None:
+                    publish_branch_settings(self)
             except Exception as exc:  # noqa: BLE001 — البرنامج يفتح حتى لو السجل تعب
                 _log("oplog initialize failed:", exc)
 
         initialize._oplog = True
         database.initialize = initialize
+    install_settings_hooks(module)
     return install_hooks(module)
 

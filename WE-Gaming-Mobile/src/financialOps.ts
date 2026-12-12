@@ -2,7 +2,10 @@ import { createOperation, offsetIso, rowChange, temporaryId } from './operationF
 import { openShiftOf, SHIFT_REQUIRED } from './insights'
 import type { Identity, MirrorRow, OperationKind, QueuedOperation, RowChange } from './types'
 
-type FinancialKind = Extract<OperationKind, 'payment' | 'expense_add'>
+type FinancialKind = Extract<
+  OperationKind,
+  'payment' | 'expense_add' | 'balance_withdraw' | 'balance_add' | 'advance_add' | 'withdrawal_add'
+>
 
 export type FinancialContext = {
   shiftId: number | null
@@ -129,13 +132,125 @@ function buildExpense(
   return { changes: [change], ready: true }
 }
 
+function buildBalance(
+  kind: 'balance_withdraw' | 'balance_add',
+  payload: Record<string, unknown>,
+  rows: MirrorRow[],
+  identity: Identity | null,
+): { changes: RowChange[]; ready: boolean; reason?: string } {
+  const context = resolveFinancialContext(rows, identity)
+  if (context.shiftId === null) {
+    return {
+      changes: [],
+      ready: false,
+      reason: `${SHIFT_REQUIRED} قبل تعديل الرصيد.`,
+    }
+  }
+  const missing = [context.userId === null ? 'user_id' : ''].filter(Boolean)
+  if (missing.length) {
+    return {
+      changes: [],
+      ready: false,
+      reason: `تعديل الرصيد يحتاج ${missing.join(' و ')} من وردية ظهرت في بيانات المزامنة؛ لم يُرسل بعد.`,
+    }
+  }
+  const isWithdraw = kind === 'balance_withdraw'
+  const change = rowChange('cash_movements', {
+    id: temporaryId(),
+    shift_id: context.shiftId,
+    user_id: context.userId,
+    created_at: offsetIso(),
+    kind: isWithdraw ? 'out' : 'in',
+    amount: Number(payload.amount),
+    reason: String(payload.note ?? (isWithdraw ? 'سحب من الرصيد' : 'إضافة إلى الرصيد')),
+  }, 'insert')
+  return { changes: [change], ready: true }
+}
+
+function buildAdvance(
+  payload: Record<string, unknown>,
+  rows: MirrorRow[],
+  identity: Identity | null,
+): { changes: RowChange[]; ready: boolean; reason?: string } {
+  const context = resolveFinancialContext(rows, identity)
+  if (context.shiftId === null) {
+    return { changes: [], ready: false, reason: `${SHIFT_REQUIRED} قبل تسجيل السلفة.` }
+  }
+  if (context.userId === null) {
+    return { changes: [], ready: false, reason: 'السلفة تحتاج مستخدمًا من وردية ظهرت في المزامنة.' }
+  }
+  const change = rowChange('cash_movements', {
+    id: temporaryId(),
+    shift_id: context.shiftId,
+    user_id: context.userId,
+    beneficiary_id: context.userId,
+    created_at: offsetIso(),
+    kind: 'withdraw',
+    amount: Number(payload.amount),
+    reason: String(payload.note ?? 'سلفة'),
+  }, 'insert')
+  return { changes: [change], ready: true }
+}
+
+function buildWithdrawal(
+  payload: Record<string, unknown>,
+  rows: MirrorRow[],
+  identity: Identity | null,
+): { changes: RowChange[]; ready: boolean; reason?: string } {
+  const context = resolveFinancialContext(rows, identity)
+  if (context.shiftId === null) {
+    return { changes: [], ready: false, reason: `${SHIFT_REQUIRED} قبل تسجيل سحب الصنف.` }
+  }
+  if (context.userId === null) {
+    return { changes: [], ready: false, reason: 'سحب الصنف يحتاج مستخدمًا من وردية ظهرت في المزامنة.' }
+  }
+  const quantity = positiveInt(payload.quantity)
+  if (quantity === null) {
+    return { changes: [], ready: false, reason: 'اكتب كمية أكبر من صفر.' }
+  }
+  const product = entityRows(rows, 'products').find(
+    (row) => String(row.id) === String(payload.product_id),
+  )
+  if (!product) {
+    return { changes: [], ready: false, reason: 'اختر منتجًا ظهر في المزامنة.' }
+  }
+  const available = Number(product.quantity ?? 0)
+  if (Boolean(product.track_stock) && quantity > available) {
+    return { changes: [], ready: false, reason: `الكمية المتاحة من ${String(product.name ?? 'المنتج')} هي ${available}.` }
+  }
+  const unitPrice = Number(product.selling_price ?? 0)
+  const total = Math.round(unitPrice * quantity * 100) / 100
+  const changes: RowChange[] = [rowChange('employee_product_withdrawals', {
+    id: temporaryId(),
+    shift_id: context.shiftId,
+    employee_id: context.userId,
+    actor_id: context.userId,
+    product_id: Number(product.id),
+    product_name: String(product.name ?? ''),
+    quantity,
+    unit_price: unitPrice,
+    total,
+    reason: String(payload.note ?? 'سحب صنف'),
+    created_at: offsetIso(),
+  }, 'insert')]
+  if (Boolean(product.track_stock)) {
+    changes.push(rowChange('products', { ...product, quantity: available - quantity }, 'update'))
+  }
+  return { changes, ready: true }
+}
+
 export function buildFinancialOperation(
   kind: FinancialKind,
   payload: Record<string, unknown>,
   rows: MirrorRow[],
   identity: Identity | null,
 ): QueuedOperation {
-  const built = kind === 'payment' ? buildPayment(payload, rows, identity) : buildExpense(payload, rows, identity)
+  let built: { changes: RowChange[]; ready: boolean; reason?: string }
+  if (kind === 'payment') built = buildPayment(payload, rows, identity)
+  else if (kind === 'expense_add') built = buildExpense(payload, rows, identity)
+  else if (kind === 'advance_add') built = buildAdvance(payload, rows, identity)
+  else if (kind === 'withdrawal_add') built = buildWithdrawal(payload, rows, identity)
+  else built = buildBalance(kind, payload, rows, identity)
   return createOperation(kind, payload, built.changes, built.ready, built.reason)
 }
 
@@ -144,8 +259,10 @@ export function rebuildFinancialOperation(
   rows: MirrorRow[],
   identity: Identity | null,
 ): QueuedOperation {
-  if (operation.kind !== 'payment' && operation.kind !== 'expense_add') return operation
-  const built = buildFinancialOperation(operation.kind, operation.payload, rows, identity)
+  if (operation.kind !== 'payment' && operation.kind !== 'expense_add'
+    && operation.kind !== 'balance_withdraw' && operation.kind !== 'balance_add'
+    && operation.kind !== 'advance_add' && operation.kind !== 'withdrawal_add') return operation
+  const built = buildFinancialOperation(operation.kind as FinancialKind, operation.payload, rows, identity)
   const { last_error: _lastError, blocked_reason: _oldReason, ...rest } = operation
   return {
     ...rest,

@@ -2,9 +2,19 @@
 
 from __future__ import annotations
 
+from . import theme_constants
+
+from . import theme
+
 import json
+import os
+import shutil
 import sqlite3
+import subprocess
 import sys
+import tempfile
+import threading
+import urllib.request
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -43,9 +53,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-VERSION = "2.5.7 beta"
-RELEASE_DATE = "2026-12-10"
-DEFAULT_ACCENT = "#8b5cf6"
+VERSION = "2.6.9"
+RELEASE_DATE = "2026-12-12"
+UPDATE_MANIFEST_URL = "https://we-play.we-gaming.workers.dev/desktop/latest.json"
+UPDATE_INSTALLER_NAME = "WE-Gaming-Setup-2.6.9.exe"
+DEFAULT_ACCENT = theme_constants.ACCENT
 BACKUP_INTERVAL_DAYS = 7
 _installed = False
 _theme_wrapped = False
@@ -338,6 +350,17 @@ def _install_database_hooks() -> None:
 
         _wrap_database_method(method, describe)
 
+    # ربط الأجهزة بالـ oplog (device_add / device_update / device_delete)
+    try:
+        from . import oplog
+
+        oplog.install_device_hooks()
+        oplog.install_cafe_hooks()
+        oplog.install_customer_hook()
+        oplog.install_settings_hooks()
+    except Exception:
+        pass
+
 
 def customer_rows(db, search: str = "") -> list:
     needle = search.strip()
@@ -596,19 +619,19 @@ class _Toast(QFrame):
         self.setObjectName("PremiumToast")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setStyleSheet(
-            "QFrame#PremiumToast { background:#151b2d; border:1px solid "
-            f"{_accent_color if kind == 'info' else {'success':'#22c55e','warning':'#f59e0b','error':'#ef4444'}.get(kind, _accent_color)};"
-            " border-radius:14px; } QLabel { background:transparent; color:#f8fafc; }"
+            "QFrame#PremiumToast { background:#1A1F35; border:1px solid "
+            f"{_accent_color if kind == 'info' else {'success':'#22C55E','warning':'#F59E0B','error':'#EF4444'}.get(kind, _accent_color)};"
+            " border-radius:14px; } QLabel { background:transparent; color:#F8FAFC; font-size:13px; }"
             " QPushButton { min-width:28px; max-width:28px; min-height:28px; max-height:28px;"
             " padding:0; border-radius:8px; }"
         )
         self.setMinimumWidth(280)
         self.setMaximumWidth(420)
         row = QHBoxLayout(self)
-        row.setContentsMargins(14, 10, 8, 10)
+        row.setContentsMargins(16, 12, 12, 12)
         body = QVBoxLayout()
         heading = QLabel(title)
-        heading.setStyleSheet("font-weight:800;")
+        heading.setStyleSheet("font-size:15px;font-weight:700;")
         detail = QLabel(message)
         detail.setWordWrap(True)
         detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -766,16 +789,16 @@ def _premium_stylesheet(accent: str) -> str:
     color = QColor(accent)
     hover = color.lighter(118).name()
     deep = color.darker(155).name()
-    positive = "#16865b"
-    positive_hover = "#1ca36d"
-    positive_pressed = "#116b49"
-    danger = "#b83c4b"
-    danger_hover = "#d14a5a"
-    danger_pressed = "#94303d"
-    info = "#315fc0"
-    info_hover = "#3e73d8"
-    neutral = "#18243a"
-    neutral_hover = "#22324c"
+    positive = theme_constants.SUCCESS
+    positive_hover = "#16A34A"
+    positive_pressed = "#15803D"
+    danger = theme_constants.DANGER
+    danger_hover = "#DC2626"
+    danger_pressed = "#B91C1C"
+    info = theme_constants.ACCENT
+    info_hover = "#7D6FF0"
+    neutral = theme_constants.CARD
+    neutral_hover = "#232946"
     return (
         _PREMIUM_STYLE_MARKER
         + f"""
@@ -1782,16 +1805,21 @@ class AccentDialog(QDialog):
 class WhatsNewDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("ما الجديد في WE Gaming 2.5.7 beta")
+        self.setWindowTitle(f"ما الجديد في WE Gaming {VERSION}")
         self.setMinimumSize(520, 460)
         layout = QVBoxLayout(self)
-        title = QLabel("WE Gaming · تحديث 2.5.7 beta")
+        title = QLabel(f"WE Gaming · تحديث {VERSION}")
         title.setObjectName("PageTitle")
         date_label = QLabel(f"تاريخ التحديث: {RELEASE_DATE}  ·  الإصدار {VERSION}")
         date_label.setObjectName("PageHint")
         body = QTextEdit()
         body.setReadOnly(True)
         body.setPlainText(
+            f"إصدار {VERSION}\n"
+            "\n"
+            "• فحص تحديث تلقائي عند التشغيل: البرنامج بيقرأ آخر إصدار من السيرفر، ولو فيه جديد بيظهر شريط «فيه تحديث جديد» مع زرار تحديث بينزّل المثبت ويثبته فوق القديم من غير ما يلمس بياناتك.\n"
+            "• إصلاحات المثبت: مسارات التثبيت والتشغيل بقت مضمونة، والتحديث بيحافظ على قاعدة البيانات والإعدادات في AppData.\n"
+            "\n"
             "إصدار 2.5.7 beta\n"
             "\n"
             "• موقع الفرع بقى سحابي: البرنامج بيسأل عليه كل مرة تفتح، وبيتبعت للموبايل أوتوماتيك بعد المزامنة، والتليفون بيعرضه في الهيدر.\n"
@@ -2068,7 +2096,7 @@ def _attach_dashboard(main) -> None:
     frame = QFrame(dashboard)
     frame.setObjectName("Card")
     frame.setStyleSheet(
-        "QFrame#Card { background:#151b2d; border:1px solid #34354c; border-radius:14px; }"
+        "QFrame#Card { background:#1A1F35; border:1px solid #2A3150; border-radius:14px; }"
     )
     row = QHBoxLayout(frame)
     row.setContentsMargins(14, 8, 14, 8)
@@ -2145,6 +2173,270 @@ def _add_toolbar_button(main, layout, icon: str, tooltip: str, callback):
     return button
 
 
+
+UPDATE_POLL_MS = 400
+
+
+def _version_tuple(value: str) -> tuple:
+    parts = []
+    for chunk in str(value).strip().lstrip("vV").split("."):
+        digits = "".join(ch for ch in chunk if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts)
+
+
+def _version_is_newer(candidate: str, current: str) -> bool:
+    return _version_tuple(candidate) > _version_tuple(current)
+
+
+def _update_manifest_url() -> str:
+    override = os.environ.get("WE_GAMING_UPDATE_URL", "").strip()
+    return override or UPDATE_MANIFEST_URL
+
+
+def _fetch_update_manifest(url: str) -> dict:
+    request = urllib.request.Request(
+        url,
+        headers={"Cache-Control": "no-cache", "User-Agent": "WE-Gaming-Desktop"},
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:
+        payload = response.read(65536)
+    data = json.loads(payload.decode("utf-8-sig"))
+    if not isinstance(data, dict):
+        raise ValueError("invalid update manifest")
+    return data
+
+
+def _resolve_update_url(manifest: dict, manifest_url: str) -> str:
+    url = str(manifest.get("url") or "").strip()
+    base = manifest_url.rsplit("/", 1)[0] + "/"
+    if not url:
+        version = str(manifest.get("version") or "").strip() or "update"
+        url = base + f"WE-Gaming-Setup-{version}.exe"
+    if not url.lower().startswith(("http://", "https://")):
+        url = base + url.lstrip("/")
+    return url
+
+
+def _install_update_bar(main) -> None:
+    if getattr(main, "_update_bar", None) is not None:
+        return
+    anchor = main.findChild(QFrame, "TopBar")
+    parent = anchor.parentWidget() if anchor is not None else (main.centralWidget() or main)
+    layout = parent.layout() if parent is not None else None
+    if layout is None:
+        layout = main.layout()
+    if layout is None:
+        return
+
+    bar = QFrame(parent)
+    bar.setObjectName("UpdateBar")
+    bar.setVisible(False)
+    bar.setStyleSheet(
+        "QFrame#UpdateBar { background-color: #1A1F35; border: 1px solid #6C5CE7;"
+        " border-radius: 14px; }"
+        "QFrame#UpdateBar QLabel { color: #F8FAFC; background: transparent; font-size: 13px; }"
+        "QLabel#UpdateBarTitle { font-size: 15px; font-weight: 700; }"
+        "QLabel#UpdateBarHint { color: #9AA3BD; font-size: 13px; }"
+        "QPushButton#UpdateBarAction { background-color: #6C5CE7; color: #FFFFFF;"
+        " border: none; border-radius: 10px; padding: 6px 18px; font-size: 13px; font-weight: 700; }"
+        "QPushButton#UpdateBarAction:hover { background-color: #7D6FF0; }"
+        "QPushButton#UpdateBarAction:pressed { background-color: #5848D6; }"
+        "QPushButton#UpdateBarAction:disabled { background-color: #232946;"
+        " color: #9AA3BD; }"
+        "QPushButton#UpdateBarClose { background: transparent; color: #9AA3BD;"
+        " border: none; font-size: 15px; padding: 2px 8px; }"
+        "QPushButton#UpdateBarClose:hover { color: #FFFFFF; }"
+    )
+
+    row = QHBoxLayout(bar)
+    row.setContentsMargins(14, 8, 10, 8)
+    row.setSpacing(10)
+
+    title = QLabel("فيه تحديث جديد")
+    title.setObjectName("UpdateBarTitle")
+    hint = QLabel("")
+    hint.setObjectName("UpdateBarHint")
+    action = QPushButton("تحديث")
+    action.setObjectName("UpdateBarAction")
+    action.setCursor(Qt.CursorShape.PointingHandCursor)
+    close = QPushButton("×")
+    close.setObjectName("UpdateBarClose")
+    close.setCursor(Qt.CursorShape.PointingHandCursor)
+    close.setToolTip("إخفاء التنبيه")
+
+    row.addWidget(title)
+    row.addWidget(hint, 1)
+    row.addWidget(action)
+    row.addWidget(close)
+
+    index = 0
+    if anchor is not None:
+        try:
+            index = max(0, layout.indexOf(anchor))
+        except Exception:
+            index = 0
+    layout.insertWidget(index, bar)
+
+    state = {
+        "manifest": None,
+        "manifest_url": _update_manifest_url(),
+        "done": False,
+        "checking": False,
+        "busy": False,
+        "error": "",
+        "installer": "",
+    }
+    main._update_bar = bar
+    main._update_state = state
+    main._update_labels = {"title": title, "hint": hint, "action": action}
+    action.clicked.connect(lambda: _begin_update(main))
+    close.clicked.connect(bar.hide)
+
+    timer = QTimer(main)
+    timer.setInterval(UPDATE_POLL_MS)
+    timer.timeout.connect(lambda: _poll_update_state(main))
+    timer.start()
+    main._update_timer = timer
+    QTimer.singleShot(1500, lambda: _check_for_updates(main))
+
+
+def _check_for_updates(main) -> None:
+    state = getattr(main, "_update_state", None)
+    if state is None or state.get("checking"):
+        return
+    state["checking"] = True
+    state["done"] = False
+    state["error"] = ""
+    url = state.get("manifest_url") or UPDATE_MANIFEST_URL
+
+    def worker():
+        try:
+            state["manifest"] = _fetch_update_manifest(url)
+        except Exception as exc:
+            state["error"] = str(exc)
+        finally:
+            state["checking"] = False
+            state["done"] = True
+
+    threading.Thread(target=worker, name="we-gaming-update-check", daemon=True).start()
+
+
+def _poll_update_state(main) -> None:
+    state = getattr(main, "_update_state", None)
+    bar = getattr(main, "_update_bar", None)
+    labels = getattr(main, "_update_labels", None)
+    if state is None or bar is None or labels is None:
+        return
+
+    if state.get("busy"):
+        if not state.get("done"):
+            return
+        if state.get("error"):
+            state["busy"] = False
+            state["done"] = False
+            labels["action"].setEnabled(True)
+            labels["action"].setText("إعادة المحاولة")
+            labels["hint"].setText("تعذر تنزيل التحديث: " + state["error"])
+            bar.show()
+            return
+        installer = state.get("installer") or ""
+        state["busy"] = False
+        state["done"] = False
+        if installer:
+            labels["hint"].setText("تم التنزيل — جاري تثبيت التحديث...")
+            labels["action"].setEnabled(False)
+            bar.show()
+            _launch_update_installer(main, installer)
+        return
+
+    if not state.get("done"):
+        return
+    state["done"] = False
+    if state.get("error"):
+        bar.setToolTip("تعذر فحص التحديث: " + state["error"])
+        return
+
+    manifest = state.get("manifest") or {}
+    remote = str(manifest.get("version") or "").strip()
+    if not remote or not _version_is_newer(remote, VERSION):
+        return
+    labels["title"].setText("فيه تحديث جديد")
+    labels["hint"].setText(f"النسخة {remote} جاهزة — النسخة الحالية {VERSION}")
+    labels["action"].setText("تحديث")
+    labels["action"].setEnabled(True)
+    bar.show()
+
+
+def _begin_update(main) -> None:
+    state = getattr(main, "_update_state", None)
+    labels = getattr(main, "_update_labels", None)
+    bar = getattr(main, "_update_bar", None)
+    if state is None or labels is None or bar is None or state.get("busy"):
+        return
+    manifest = state.get("manifest") or {}
+    url = _resolve_update_url(manifest, state.get("manifest_url") or UPDATE_MANIFEST_URL)
+    version = str(manifest.get("version") or "update").strip()
+    safe = "".join(ch for ch in version if ch.isalnum() or ch in ".-_") or "update"
+    target = Path(tempfile.gettempdir()) / f"WE-Gaming-Setup-{safe}.exe"
+
+    state["busy"] = True
+    state["done"] = False
+    state["error"] = ""
+    state["installer"] = ""
+    labels["hint"].setText("جاري تنزيل التحديث...")
+    labels["action"].setEnabled(False)
+    bar.show()
+
+    def worker():
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "WE-Gaming-Desktop"})
+            with urllib.request.urlopen(request, timeout=60) as response, open(target, "wb") as handle:
+                shutil.copyfileobj(response, handle, 1024 * 256)
+            with open(target, "rb") as check:
+                signature = check.read(2)
+            if target.stat().st_size < 1024 or signature != b"MZ":
+                raise ValueError("الملف الذي تم تنزيله ليس مثبتًا صالحًا")
+            state["installer"] = str(target)
+        except Exception as exc:
+            state["error"] = str(exc)
+            try:
+                target.unlink(missing_ok=True)
+            except Exception:
+                pass
+        finally:
+            state["done"] = True
+
+    threading.Thread(target=worker, name="we-gaming-update-download", daemon=True).start()
+
+
+def _launch_update_installer(main, installer: str) -> None:
+    try:
+        subprocess.Popen(
+            [installer, "/SILENT", "/NORESTART", "/CLOSEAPPLICATIONS"],
+            cwd=str(Path(installer).parent),
+            close_fds=True,
+        )
+    except Exception as exc:
+        labels = getattr(main, "_update_labels", None)
+        if labels is not None:
+            labels["hint"].setText("تعذر تشغيل المثبت: " + str(exc))
+            labels["action"].setEnabled(True)
+        return
+
+    def quit_for_update():
+        try:
+            main.close()
+        finally:
+            app = QApplication.instance()
+            if app is not None:
+                app.exit(0)
+
+    QTimer.singleShot(1200, quit_for_update)
+
+
 def _attach_main_window(main) -> None:
     if getattr(main, "_premium_attached", False):
         return
@@ -2157,6 +2449,7 @@ def _attach_main_window(main) -> None:
     _install_button_role_filter()
     _style_button_roles(main)
     _attach_dashboard(main)
+    _install_update_bar(main)
     top = main.findChild(QFrame, "TopBar")
     top_layout = top.layout() if top else None
     if top_layout is not None:
@@ -2249,3 +2542,11 @@ def install(db=None) -> None:
     _active_db = db
     accent = _read_setting(db, "premium_accent", DEFAULT_ACCENT)
     apply_accent(accent)
+
+# تركيب صفحة طلبات الحجز داخل عملية البرنامج الرئيسية أيضًا.
+try:
+    from . import bookings
+
+    bookings.install()
+except Exception:
+    pass

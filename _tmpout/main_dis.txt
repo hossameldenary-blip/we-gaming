@@ -1,0 +1,556 @@
+   0            RESUME                   0
+
+   1            LOAD_CONST               0 ('نقطة تشغيل تطبيق WE Gaming.')
+                STORE_NAME               0 (__doc__)
+
+   3            LOAD_SMALL_INT           0
+                LOAD_CONST               1 (('annotations',))
+                IMPORT_NAME              4 (__future__)
+                IMPORT_FROM              2 (annotations)
+                STORE_NAME               2 (annotations)
+                POP_TOP
+
+   5            LOAD_SMALL_INT           0
+                LOAD_COMMON_CONSTANT     7 (None)
+                IMPORT_NAME             12 (os)
+                STORE_NAME               3 (os)
+
+   6            LOAD_SMALL_INT           0
+                LOAD_COMMON_CONSTANT     7 (None)
+                IMPORT_NAME             16 (sys)
+                STORE_NAME               4 (sys)
+
+   7            LOAD_SMALL_INT           0
+                LOAD_COMMON_CONSTANT     7 (None)
+                IMPORT_NAME             20 (traceback)
+                STORE_NAME               5 (traceback)
+
+   8            LOAD_SMALL_INT           0
+                LOAD_CONST               2 (('Path',))
+                IMPORT_NAME             24 (pathlib)
+                IMPORT_FROM              7 (Path)
+                STORE_NAME               7 (Path)
+                POP_TOP
+
+  10            LOAD_SMALL_INT           0
+                LOAD_CONST               3 (('Qt',))
+                IMPORT_NAME             32 (PySide6.QtCore)
+                IMPORT_FROM              9 (Qt)
+                STORE_NAME               9 (Qt)
+                POP_TOP
+
+  11            LOAD_SMALL_INT           0
+                LOAD_CONST               4 (('QIcon',))
+                IMPORT_NAME             40 (PySide6.QtGui)
+                IMPORT_FROM             11 (QIcon)
+                STORE_NAME              11 (QIcon)
+                POP_TOP
+
+  12            LOAD_SMALL_INT           0
+                LOAD_CONST               5 (('QApplication', 'QMessageBox'))
+                IMPORT_NAME             48 (PySide6.QtWidgets)
+                IMPORT_FROM             13 (QApplication)
+                STORE_NAME              13 (QApplication)
+                IMPORT_FROM             14 (QMessageBox)
+                STORE_NAME              14 (QMessageBox)
+                POP_TOP
+
+  14            LOAD_SMALL_INT           0
+                LOAD_CONST               6 (('APP_NAME',))
+                IMPORT_NAME             60 (hossgaming)
+                IMPORT_FROM             16 (APP_NAME)
+                STORE_NAME              16 (APP_NAME)
+                POP_TOP
+
+  15            LOAD_SMALL_INT           0
+                LOAD_CONST               7 (('Database',))
+                IMPORT_NAME             68 (hossgaming.db)
+                IMPORT_FROM             18 (Database)
+                STORE_NAME              18 (Database)
+                POP_TOP
+
+  16            LOAD_SMALL_INT           0
+                LOAD_CONST               8 (('LoginDialog', 'WelcomeDialog'))
+                IMPORT_NAME             76 (hossgaming.login)
+                IMPORT_FROM             20 (LoginDialog)
+                STORE_NAME              20 (LoginDialog)
+                IMPORT_FROM             21 (WelcomeDialog)
+                STORE_NAME              21 (WelcomeDialog)
+                POP_TOP
+
+  17            LOAD_SMALL_INT           0
+                LOAD_CONST               9 (('MainWindow',))
+                IMPORT_NAME             88 (hossgaming.main_window)
+                IMPORT_FROM             23 (MainWindow)
+                STORE_NAME              23 (MainWindow)
+                POP_TOP
+
+  18            LOAD_SMALL_INT           0
+                LOAD_CONST              10 (('UiSoundManager',))
+                IMPORT_NAME             96 (hossgaming.sounds)
+                IMPORT_FROM             25 (UiSoundManager)
+                STORE_NAME              25 (UiSoundManager)
+                POP_TOP
+
+  19            LOAD_SMALL_INT           0
+                LOAD_CONST              11 (('apply_theme',))
+                IMPORT_NAME            104 (hossgaming.theme)
+                IMPORT_FROM             27 (apply_theme)
+                STORE_NAME              27 (apply_theme)
+                POP_TOP
+
+  22            LOAD_CONST              12 (<code object __annotate__ at 0x000001BF858652F0, file "main.py", line 22>)
+                MAKE_FUNCTION
+                LOAD_CONST              13 (<code object data_dir at 0x000001BF8557D7C0, file "main.py", line 22>)
+                MAKE_FUNCTION
+                SET_FUNCTION_ATTRIBUTE  16 (annotate)
+                STORE_NAME              28 (data_dir)
+
+  32            LOAD_CONST              14 (<code object __annotate__ at 0x000001BF858653E0, file "main.py", line 32>)
+                MAKE_FUNCTION
+                LOAD_CONST              15 (<code object main at 0x000001BF859B2140, file "main.py", line 32>)
+                MAKE_FUNCTION
+                SET_FUNCTION_ATTRIBUTE  16 (annotate)
+                STORE_NAME              29 (main)
+
+  90            LOAD_NAME               30 (__name__)
+                LOAD_CONST              16 ('__main__')
+                COMPARE_OP              88 (bool(==))
+                POP_JUMP_IF_FALSE       15 (to L2)
+                NOT_TAKEN
+
+  91            NOP
+
+  92    L1:     LOAD_NAME               31 (SystemExit)
+                PUSH_NULL
+                LOAD_NAME               29 (main)
+                PUSH_NULL
+                CALL                     0
+                CALL                     1
+                RAISE_VARARGS            1
+
+  90    L2:     LOAD_COMMON_CONSTANT     7 (None)
+                RETURN_VALUE
+
+  --    L3:     PUSH_EXC_INFO
+
+  93            LOAD_NAME               31 (SystemExit)
+                CHECK_EXC_MATCH
+                POP_JUMP_IF_FALSE        3 (to L6)
+        L4:     NOT_TAKEN
+        L5:     POP_TOP
+
+  94            RAISE_VARARGS            0
+
+  95    L6:     LOAD_NAME               32 (Exception)
+                CHECK_EXC_MATCH
+                POP_JUMP_IF_FALSE       95 (to L12)
+        L7:     NOT_TAKEN
+        L8:     POP_TOP
+
+  96            LOAD_NAME               13 (QApplication)
+                LOAD_ATTR               66 (instance)
+                PUSH_NULL
+                CALL                     0
+                COPY                     1
+                TO_BOOL
+                POP_JUMP_IF_TRUE        19 (to L11)
+        L9:     NOT_TAKEN
+       L10:     POP_TOP
+                LOAD_NAME               13 (QApplication)
+                PUSH_NULL
+                LOAD_NAME                4 (sys)
+                LOAD_ATTR               68 (argv)
+                CALL                     1
+       L11:     STORE_NAME              35 (app)
+
+  97            LOAD_NAME               14 (QMessageBox)
+                LOAD_ATTR               72 (critical)
+                PUSH_NULL
+
+  98            LOAD_COMMON_CONSTANT     7 (None)
+
+  99            LOAD_CONST              17 ('خطأ غير متوقع')
+
+ 100            LOAD_CONST              18 ('حدث خطأ أثناء تشغيل البرنامج:\n\n')
+                LOAD_NAME                5 (traceback)
+                LOAD_ATTR               74 (format_exc)
+                PUSH_NULL
+                CALL                     0
+                BINARY_OP                0 (+)
+
+  97            CALL                     3
+                POP_TOP
+
+ 102            LOAD_NAME               31 (SystemExit)
+                PUSH_NULL
+                LOAD_SMALL_INT           1
+                CALL                     1
+                RAISE_VARARGS            1
+
+  95   L12:     RERAISE                  0
+
+  --   L13:     COPY                     3
+                POP_EXCEPT
+                RERAISE                  1
+ExceptionTable:
+  L1 to L2 -> L3 [0]
+  L3 to L4 -> L13 [1] lasti
+  L5 to L7 -> L13 [1] lasti
+  L8 to L9 -> L13 [1] lasti
+  L10 to L13 -> L13 [1] lasti
+
+Disassembly of <code object __annotate__ at 0x000001BF858652F0, file "main.py", line 22>:
+ 22           RESUME                   0
+              LOAD_FAST_BORROW         0 (format)
+              LOAD_SMALL_INT           2
+              COMPARE_OP             132 (>)
+              POP_JUMP_IF_FALSE        3 (to L1)
+              NOT_TAKEN
+              LOAD_COMMON_CONSTANT     1 (NotImplementedError)
+              RAISE_VARARGS            1
+      L1:     LOAD_CONST               1 ('return')
+              LOAD_CONST               2 ('Path')
+              BUILD_MAP                1
+              RETURN_VALUE
+
+Disassembly of <code object data_dir at 0x000001BF8557D7C0, file "main.py", line 22>:
+ 22           RESUME                   0
+
+ 23           LOAD_GLOBAL              1 (getattr + NULL)
+              LOAD_GLOBAL              2 (sys)
+              LOAD_CONST               0 ('frozen')
+              LOAD_COMMON_CONSTANT    10 (False)
+              CALL                     3
+              TO_BOOL
+              POP_JUMP_IF_FALSE       57 (to L1)
+              NOT_TAKEN
+
+ 24           LOAD_GLOBAL              5 (Path + NULL)
+              LOAD_GLOBAL              2 (sys)
+              LOAD_ATTR                6 (executable)
+              CALL                     1
+              LOAD_ATTR                9 (resolve + NULL|self)
+              CALL                     0
+              LOAD_ATTR               10 (parent)
+              LOAD_CONST               1 ('data')
+              BINARY_OP               11 (/)
+              RETURN_VALUE
+
+ 25   L1:     LOAD_GLOBAL              5 (Path + NULL)
+              LOAD_GLOBAL             12 (__file__)
+              CALL                     1
+              LOAD_ATTR                9 (resolve + NULL|self)
+              CALL                     0
+              LOAD_ATTR               10 (parent)
+              LOAD_CONST               1 ('data')
+              BINARY_OP               11 (/)
+              RETURN_VALUE
+
+Disassembly of <code object __annotate__ at 0x000001BF858653E0, file "main.py", line 32>:
+ 32           RESUME                   0
+              LOAD_FAST_BORROW         0 (format)
+              LOAD_SMALL_INT           2
+              COMPARE_OP             132 (>)
+              POP_JUMP_IF_FALSE        3 (to L1)
+              NOT_TAKEN
+              LOAD_COMMON_CONSTANT     1 (NotImplementedError)
+              RAISE_VARARGS            1
+      L1:     LOAD_CONST               1 ('return')
+              LOAD_CONST               2 ('int')
+              BUILD_MAP                1
+              RETURN_VALUE
+
+Disassembly of <code object main at 0x000001BF859B2140, file "main.py", line 32>:
+  --            MAKE_CELL                9 (logout)
+                MAKE_CELL               10 (window)
+
+  32            RESUME                   0
+
+  33            LOAD_GLOBAL              1 (QApplication + NULL)
+                LOAD_GLOBAL              2 (sys)
+                LOAD_ATTR                4 (argv)
+                CALL                     1
+                STORE_FAST               0 (app)
+
+  34            LOAD_FAST_BORROW         0 (app)
+                LOAD_ATTR                7 (setLayoutDirection + NULL|self)
+                LOAD_GLOBAL              8 (Qt)
+                LOAD_ATTR               10 (RightToLeft)
+                CALL                     1
+                POP_TOP
+
+  35            LOAD_FAST_BORROW         0 (app)
+                LOAD_ATTR               13 (setApplicationName + NULL|self)
+                LOAD_GLOBAL             14 (APP_NAME)
+                CALL                     1
+                POP_TOP
+
+  36            LOAD_FAST_BORROW         0 (app)
+                LOAD_ATTR               17 (setApplicationDisplayName + NULL|self)
+                LOAD_GLOBAL             14 (APP_NAME)
+                CALL                     1
+                POP_TOP
+
+  37            LOAD_FAST_BORROW         0 (app)
+                LOAD_ATTR               19 (setOrganizationName + NULL|self)
+                LOAD_GLOBAL             14 (APP_NAME)
+                CALL                     1
+                POP_TOP
+
+  38            LOAD_FAST_BORROW         0 (app)
+                LOAD_ATTR               21 (setWindowIcon + NULL|self)
+
+  39            LOAD_GLOBAL             23 (QIcon + NULL)
+
+  40            LOAD_GLOBAL             25 (str + NULL)
+
+  41            LOAD_GLOBAL             27 (Path + NULL)
+                LOAD_GLOBAL             28 (__file__)
+                CALL                     1
+                LOAD_ATTR               31 (resolve + NULL|self)
+                CALL                     0
+                LOAD_ATTR               32 (parent)
+
+  42            LOAD_CONST               0 ('hossgaming')
+
+  41            BINARY_OP               11 (/)
+
+  43            LOAD_CONST               1 ('assets')
+
+  41            BINARY_OP               11 (/)
+
+  44            LOAD_CONST               2 ('icons')
+
+  41            BINARY_OP               11 (/)
+
+  45            LOAD_CONST               3 ('we-gaming.ico')
+
+  41            BINARY_OP               11 (/)
+
+  40            CALL                     1
+
+  39            CALL                     1
+
+  38            CALL                     1
+                POP_TOP
+
+  49            LOAD_GLOBAL             35 (apply_theme + NULL)
+                LOAD_FAST_BORROW         0 (app)
+                CALL                     1
+                POP_TOP
+
+  51            NOP
+
+  52    L1:     LOAD_GLOBAL             37 (data_dir + NULL)
+                CALL                     0
+                LOAD_CONST               4 ('hossgaming.db')
+                BINARY_OP               11 (/)
+                STORE_FAST               1 (db_path)
+
+  53            LOAD_GLOBAL             39 (Database + NULL)
+                LOAD_FAST_BORROW         1 (db_path)
+                CALL                     1
+                STORE_FAST               2 (db)
+
+  62    L2:     NOP
+
+  63            LOAD_FAST_BORROW         2 (db)
+                LOAD_ATTR               47 (get_app_setting + NULL|self)
+                LOAD_CONST               7 ('theme_mode')
+                LOAD_CONST               8 ('dark')
+                CALL                     2
+                STORE_FAST               4 (theme_mode)
+
+  64            LOAD_GLOBAL             35 (apply_theme + NULL)
+                LOAD_FAST_LOAD_FAST      4 (app, theme_mode)
+                LOAD_CONST              13 (frozenset({'light', 'dark'}))
+                CONTAINS_OP              0 (in)
+                POP_JUMP_IF_FALSE        3 (to L3)
+                NOT_TAKEN
+                LOAD_FAST                4 (theme_mode)
+                JUMP_FORWARD             1 (to L4)
+        L3:     LOAD_CONST               8 ('dark')
+        L4:     CALL                     2
+                POP_TOP
+
+  65            LOAD_GLOBAL             49 (LoginDialog + NULL)
+                LOAD_FAST_BORROW         2 (db)
+                CALL                     1
+                STORE_FAST               5 (login)
+
+  66            LOAD_FAST_BORROW         5 (login)
+                LOAD_ATTR               51 (exec + NULL|self)
+                CALL                     0
+                LOAD_GLOBAL             48 (LoginDialog)
+                LOAD_ATTR               52 (Accepted)
+                COMPARE_OP             119 (bool(!=))
+                POP_JUMP_IF_TRUE        15 (to L5)
+                NOT_TAKEN
+                LOAD_FAST_BORROW         5 (login)
+                LOAD_ATTR               54 (user)
+                POP_JUMP_IF_NOT_NONE    19 (to L6)
+                NOT_TAKEN
+
+  67    L5:     LOAD_FAST_BORROW         2 (db)
+                LOAD_ATTR               57 (close + NULL|self)
+                CALL                     0
+                POP_TOP
+
+  68            LOAD_SMALL_INT           0
+                RETURN_VALUE
+
+  70    L6:     LOAD_GLOBAL             59 (WelcomeDialog + NULL)
+                LOAD_FAST_BORROW         5 (login)
+                LOAD_ATTR               54 (user)
+                CALL                     1
+                LOAD_ATTR               51 (exec + NULL|self)
+                CALL                     0
+                POP_TOP
+
+  71            LOAD_GLOBAL             61 (UiSoundManager + NULL)
+                LOAD_FAST_BORROW_LOAD_FAST_BORROW 32 (db, app)
+                CALL                     2
+                STORE_FAST               6 (sounds)
+
+  72            LOAD_GLOBAL             63 (MainWindow + NULL)
+                LOAD_FAST_BORROW_LOAD_FAST_BORROW 37 (db, login)
+                LOAD_ATTR               54 (user)
+                LOAD_FAST_BORROW         6 (sounds)
+                LOAD_CONST               9 (('sound_manager',))
+                CALL_KW                  3
+                STORE_DEREF             10 (window)
+
+  73            LOAD_CONST              10 ('requested')
+                LOAD_COMMON_CONSTANT    10 (False)
+                BUILD_MAP                1
+                STORE_DEREF              9 (logout)
+
+  75            LOAD_CONST              11 (<code object __annotate__ at 0x000001BF858654D0, file "main.py", line 75>)
+                MAKE_FUNCTION
+                LOAD_FAST_BORROW         9 (logout)
+                LOAD_FAST_BORROW        10 (window)
+                BUILD_TUPLE              2
+                LOAD_CONST              12 (<code object return_to_login at 0x000001BF85842BC0, file "main.py", line 75>)
+                MAKE_FUNCTION
+                SET_FUNCTION_ATTRIBUTE   8 (closure)
+                SET_FUNCTION_ATTRIBUTE  16 (annotate)
+                STORE_FAST               7 (return_to_login)
+
+  79            LOAD_DEREF              10 (window)
+                LOAD_ATTR               64 (logout_requested)
+                LOAD_ATTR               67 (connect + NULL|self)
+                LOAD_FAST_BORROW         7 (return_to_login)
+                CALL                     1
+                POP_TOP
+
+  80            LOAD_DEREF              10 (window)
+                LOAD_ATTR               69 (show + NULL|self)
+                CALL                     0
+                POP_TOP
+
+  81            LOAD_FAST_BORROW         0 (app)
+                LOAD_ATTR               51 (exec + NULL|self)
+                CALL                     0
+                STORE_FAST               8 (code)
+
+  82            LOAD_DEREF               9 (logout)
+                LOAD_CONST              10 ('requested')
+                BINARY_OP               26 ([])
+                TO_BOOL
+                POP_JUMP_IF_TRUE        19 (to L7)
+                NOT_TAKEN
+
+  83            LOAD_FAST_BORROW         2 (db)
+                LOAD_ATTR               57 (close + NULL|self)
+                CALL                     0
+                POP_TOP
+
+  84            LOAD_FAST_BORROW         8 (code)
+                RETURN_VALUE
+
+  86    L7:     LOAD_FAST_BORROW         0 (app)
+                LOAD_ATTR               71 (processEvents + NULL|self)
+                CALL                     0
+                POP_TOP
+                EXTENDED_ARG             1
+                JUMP_BACKWARD          311 (to L2)
+
+  --    L8:     PUSH_EXC_INFO
+
+  54            LOAD_GLOBAL             40 (Exception)
+                CHECK_EXC_MATCH
+                POP_JUMP_IF_FALSE       39 (to L14)
+        L9:     NOT_TAKEN
+       L10:     STORE_FAST               3 (exc)
+
+  55   L11:     LOAD_GLOBAL             42 (QMessageBox)
+                LOAD_ATTR               44 (critical)
+                PUSH_NULL
+
+  56            LOAD_COMMON_CONSTANT     7 (None)
+
+  57            LOAD_CONST               5 ('خطأ في قاعدة البيانات')
+
+  58            LOAD_CONST               6 ('تعذر تجهيز قاعدة البيانات.\n')
+                LOAD_FAST                3 (exc)
+                FORMAT_SIMPLE
+                BUILD_STRING             2
+
+  55            CALL                     3
+                POP_TOP
+
+  60   L12:     POP_EXCEPT
+                LOAD_COMMON_CONSTANT     7 (None)
+                STORE_FAST               3 (exc)
+                DELETE_FAST              3 (exc)
+                LOAD_SMALL_INT           1
+                RETURN_VALUE
+
+  --   L13:     LOAD_COMMON_CONSTANT     7 (None)
+                STORE_FAST               3 (exc)
+                DELETE_FAST              3 (exc)
+                RERAISE                  1
+
+  54   L14:     RERAISE                  0
+
+  --   L15:     COPY                     3
+                POP_EXCEPT
+                RERAISE                  1
+ExceptionTable:
+  L1 to L2 -> L8 [0]
+  L8 to L9 -> L15 [1] lasti
+  L10 to L11 -> L15 [1] lasti
+  L11 to L12 -> L13 [1] lasti
+  L13 to L15 -> L15 [1] lasti
+
+Disassembly of <code object __annotate__ at 0x000001BF858654D0, file "main.py", line 75>:
+ 75           RESUME                   0
+              LOAD_FAST_BORROW         0 (format)
+              LOAD_SMALL_INT           2
+              COMPARE_OP             132 (>)
+              POP_JUMP_IF_FALSE        3 (to L1)
+              NOT_TAKEN
+              LOAD_COMMON_CONSTANT     1 (NotImplementedError)
+              RAISE_VARARGS            1
+      L1:     LOAD_CONST               1 ('return')
+              LOAD_CONST               2 ('None')
+              BUILD_MAP                1
+              RETURN_VALUE
+
+Disassembly of <code object return_to_login at 0x000001BF85842BC0, file "main.py", line 75>:
+  --           COPY_FREE_VARS           2
+
+  75           RESUME                   0
+
+  76           LOAD_COMMON_CONSTANT     9 (True)
+               LOAD_DEREF               0 (logout)
+               LOAD_CONST               1 ('requested')
+               STORE_SUBSCR
+
+  77           LOAD_DEREF               1 (window)
+               LOAD_ATTR                1 (close + NULL|self)
+               CALL                     0
+               POP_TOP
+               LOAD_COMMON_CONSTANT     7 (None)
+               RETURN_VALUE

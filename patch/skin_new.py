@@ -12,19 +12,76 @@
 
 from __future__ import annotations
 
+from . import theme_constants
+
+from . import theme
+
+import ctypes
+import os
 import sys
+from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QSize
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPalette
+from PySide6.QtWidgets import QApplication
 
-ICON_IDLE = "#8fa6c4"
-ICON_ACTIVE = "#7fb7ff"
-ICON_HOT = "#e8f1ff"
+ICON_IDLE = theme_constants.MUTED
+ICON_ACTIVE = theme_constants.ACCENT
+ICON_HOT = "#F8FAFC"
 ICON_SIZE = 20
 TOPBAR_BUTTON_H = 30  # الكبسولات النصية في الشريط العلوي
 TOPBAR_CHIP_H = 26  # الشارين (المالك / إيراد اليوم)
 STROKE = 1.7
 EXTRA_MARK = "/* WE-Gaming skin layer */"
+
+_CAIRO_LOADED = False
+
+
+def load_cairo_fonts() -> str:
+    """Load Cairo-Regular.ttf and Cairo-Bold.ttf on Windows via gdi32 and Qt."""
+    global _CAIRO_LOADED
+    if not _CAIRO_LOADED:
+        font_dirs = [
+            Path(sys.executable).parent / "_internal" / "hossgaming" / "assets" / "fonts",
+            Path(__file__).parent / "assets" / "fonts",
+        ]
+        bundle = getattr(sys, "_MEIPASS", None)
+        if bundle:
+            font_dirs.insert(1, Path(bundle) / "hossgaming" / "assets" / "fonts")
+        override = os.environ.get("WEGAMING_ASSETS")
+        if override:
+            font_dirs.insert(0, Path(override) / "fonts")
+
+        loaded: set[str] = set()
+        for font_name in ("Cairo-Regular.ttf", "Cairo-Bold.ttf"):
+            for folder in font_dirs:
+                candidate = folder / font_name
+                if not candidate.is_file():
+                    continue
+                resolved = str(candidate.resolve())
+                if resolved in loaded:
+                    break
+                loaded.add(resolved)
+                if sys.platform == "win32":
+                    try:
+                        gdi32 = ctypes.windll.gdi32
+                        gdi32.AddFontResourceExW.argtypes = [
+                            ctypes.c_wchar_p,
+                            ctypes.c_uint,
+                            ctypes.c_void_p,
+                        ]
+                        gdi32.AddFontResourceExW.restype = ctypes.c_int
+                        gdi32.AddFontResourceExW(resolved, 0x10, None)
+                    except Exception:
+                        pass
+                try:
+                    if QApplication.instance() is not None:
+                        QFontDatabase.addApplicationFont(resolved)
+                except Exception:
+                    pass
+                break
+        _CAIRO_LOADED = True
+    return "Cairo"
 
 _wrapped_theme: set[int] = set()
 _wrapped_nav: set[int] = set()
@@ -118,6 +175,11 @@ ICON_PATHS = {
         '<path d="M8.4 8.4h3.6"/>'
         '<circle cx="14.6" cy="12" r="0.9"/>'
     ),
+    "bookings": (
+        '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/>'
+        '<path d="M8 3.2v3.6M16 3.2v3.6M3.5 9.5h17"/>'
+        '<path d="M9 14.5l2 2 4-4"/>'
+    ),
 }
 
 # البرنامج بيستخدم نفس نوع الأيقونة لصفحتين مختلفتين، فالاسم بيفصل بينهم
@@ -126,136 +188,139 @@ KIND_BY_LABEL = {
 }
 
 EXTRA_QSS = EXTRA_MARK + """
-QFrame#StatCard[accent="red"] { border-top: 3px solid #ef4444; }
-QFrame#StatCard[accent="orange"] { border-top: 3px solid #f97316; }
+* {
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+}
+QWidget {
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+    font-size: 13px;
+}
+QFrame#StatCard[accent="red"] { border-top: 3px solid #EF4444; }
+QFrame#StatCard[accent="orange"] { border-top: 3px solid #f59e0b; }
 
 QFrame#Card, QFrame#StatCard, QFrame#LiveRow {
-    background: qlineargradient(x1:0, y1:0, x2:0.85, y2:1,
-        stop:0 #101c33, stop:1 #0a1223);
-    border: 1px solid #1d2b47;
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
+    border-radius: 14px;
 }
-QFrame#StatCard:hover { border-color: #2c4370; }
+QFrame#StatCard:hover, QFrame#Card:hover { border-color: #6C5CE7; }
 
-QPushButton { border-radius: 12px; }
+QPushButton {
+    border-radius: 12px;
+    font-size: 13px;
+}
 QPushButton:disabled {
-    background-color: #10182a;
-    border-color: #1c2740;
-    color: #5d6c86;
+    background-color: #14182B;
+    border-color: #242A44;
+    color: #5E6884;
 }
 QPushButton[kind="success"] {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #16a34a, stop:1 #059669);
-    border: 1px solid rgba(74, 222, 128, 0.55);
+    background-color: #22C55E;
+    border: 1px solid #22C55E;
     color: #ffffff;
     font-weight: 700;
 }
 QPushButton[kind="success"]:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #22c55e, stop:1 #10b981);
-    border-color: #4ade80;
+    background-color: #16A34A;
+    border-color: #4ADE80;
 }
-QPushButton[kind="success"]:pressed { background: #047857; border-color: #34d399; }
-QPushButton[kind="success"]:disabled { background: #10281f; border-color: #1d4636; color: #557a68; }
+QPushButton[kind="success"]:pressed { background-color: #15803D; border-color: #22C55E; }
+QPushButton[kind="success"]:disabled { background-color: #152D24; border-color: #1E4633; color: #5B856E; }
 QPushButton[kind="danger"] {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #e11d48, stop:1 #be123c);
-    border: 1px solid rgba(251, 113, 133, 0.5);
+    background-color: #EF4444;
+    border: 1px solid #EF4444;
     color: #ffffff;
     font-weight: 700;
 }
 QPushButton[kind="danger"]:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f43f5e, stop:1 #e11d48);
-    border-color: #fb7185;
+    background-color: #DC2626;
+    border-color: #F87171;
 }
-QPushButton[kind="danger"]:pressed { background: #9f1239; border-color: #fb7185; }
-QPushButton[kind="danger"]:disabled { background: #2a1420; border-color: #4b2131; color: #8a5f6d; }
+QPushButton[kind="danger"]:pressed { background-color: #B91C1C; border-color: #EF4444; }
+QPushButton[kind="danger"]:disabled { background-color: #2E1924; border-color: #4D2430; color: #8A616C; }
 QPushButton[kind="primary"] {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #2563eb, stop:1 #4338ca);
-    border: 1px solid rgba(96, 165, 250, 0.55);
+    background-color: #6C5CE7;
+    border: 1px solid #6C5CE7;
     color: #ffffff;
     font-weight: 700;
 }
 QPushButton[kind="primary"]:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #3b82f6, stop:1 #4f46e5);
-    border-color: #60a5fa;
+    background-color: #7D6FF0;
+    border-color: #8F83F5;
 }
-QPushButton[kind="primary"]:pressed { background: #1e40af; border-color: #93c5fd; }
-QPushButton[kind="primary"]:disabled { background: #12203c; border-color: #22345a; color: #5d729a; }
+QPushButton[kind="primary"]:pressed { background-color: #5848D6; border-color: #6C5CE7; }
+QPushButton[kind="primary"]:disabled { background-color: #1E213A; border-color: #2E3454; color: #6B7394; }
 QPushButton[kind="warning"] {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #d97706, stop:1 #b45309);
-    border: 1px solid rgba(251, 191, 36, 0.5);
+    background-color: #D97706;
+    border: 1px solid #F59E0B;
     color: #ffffff;
     font-weight: 700;
 }
 QPushButton[kind="warning"]:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f59e0b, stop:1 #d97706);
-    border-color: #fbbf24;
+    background-color: #F59E0B;
+    border-color: #FBBF24;
 }
-QPushButton[kind="warning"]:pressed { background: #92400e; border-color: #fcd34d; }
+QPushButton[kind="warning"]:pressed { background-color: #B45309; border-color: #F59E0B; }
 QPushButton[kind="ghost"] {
     background-color: rgba(255, 255, 255, 0.04);
-    border: 1px solid #2b3c5e;
-    color: #c5d2e7;
+    border: 1px solid #2A3150;
+    color: #E2E8F0;
 }
 QPushButton[kind="ghost"]:hover {
-    background-color: rgba(59, 130, 246, 0.14);
-    border-color: #3b82f6;
-    color: #eaf2ff;
+    background-color: rgba(108, 92, 231, 0.16);
+    border-color: #6C5CE7;
+    color: #F8FAFC;
 }
-QPushButton[kind="ghost"]:pressed { background-color: rgba(59, 130, 246, 0.24); }
+QPushButton[kind="ghost"]:pressed { background-color: rgba(108, 92, 231, 0.28); }
 
 QPushButton[nav="true"] { border: 1px solid transparent; border-radius: 12px; }
 #Sidebar QPushButton[nav="true"]:hover {
-    background-color: rgba(59, 130, 246, 0.14);
-    border-color: rgba(96, 165, 250, 0.55);
+    background-color: rgba(108, 92, 231, 0.16);
+    border-color: rgba(108, 92, 231, 0.55);
 }
 
-/* الشريط العلوي المضغوط — كبسولات صغيرة شبحية زي المرجع.
-   أرقام الـ QSS دي بتتحسب على «صندوق المحتوى»: الارتفاع الفعلي = min/max-height + padding + حدود.
-   20 + 4*2 + 1*2 = 30px للزر، و14 + 5*2 + 1*2 = 26px للشارين. قواعد #TopBar لازم تفضل
-   أعلى تحديدًا من stylesheet بتاع premium اللي بيتلزق بعد طبقة المظهر. */
 #TopBar QPushButton {
     min-height: 20px;
     max-height: 20px;
     padding: 4px 14px;
-    font-size: 12px;
-    border-radius: 15px;
+    font-size: 13px;
+    border-radius: 12px;
 }
 #TopBar QPushButton[kind="danger"] {
-    background-color: rgba(225, 29, 72, 0.14);
-    border: 1px solid rgba(244, 114, 182, 0.55);
-    color: #fda4af;
+    background-color: rgba(239, 68, 68, 0.16);
+    border: 1px solid rgba(239, 68, 68, 0.55);
+    color: #FCA5A5;
     font-weight: 700;
 }
 #TopBar QPushButton[kind="danger"]:hover {
-    background-color: rgba(225, 29, 72, 0.30);
-    border-color: #fb7185;
+    background-color: #EF4444;
+    border-color: #EF4444;
     color: #ffffff;
 }
-#TopBar QPushButton[kind="danger"]:pressed { background-color: rgba(225, 29, 72, 0.45); }
+#TopBar QPushButton[kind="danger"]:pressed { background-color: #DC2626; }
 #TopBar QPushButton[kind="primary"] {
-    background-color: rgba(37, 99, 235, 0.16);
-    border: 1px solid rgba(96, 165, 250, 0.55);
-    color: #93c5fd;
+    background-color: rgba(108, 92, 231, 0.18);
+    border: 1px solid rgba(108, 92, 231, 0.55);
+    color: #D8D2FF;
     font-weight: 700;
 }
 #TopBar QPushButton[kind="primary"]:hover {
-    background-color: rgba(37, 99, 235, 0.32);
-    border-color: #60a5fa;
+    background-color: #6C5CE7;
+    border-color: #6C5CE7;
     color: #ffffff;
 }
-#TopBar QPushButton[kind="primary"]:pressed { background-color: rgba(37, 99, 235, 0.45); }
+#TopBar QPushButton[kind="primary"]:pressed { background-color: #5848D6; }
 #TopBar QLabel#TopChip {
     min-height: 14px;
     max-height: 14px;
-    font-size: 12px;
+    font-size: 13px;
     padding: 5px 14px;
-    border: 1px solid rgba(96, 165, 250, 0.45);
+    border: 1px solid rgba(108, 92, 231, 0.45);
     border-radius: 13px;
-    background-color: rgba(37, 99, 235, 0.10);
+    background-color: rgba(108, 92, 231, 0.14);
 }
-#TopBar QLabel#ClockLabel { font-size: 12px; }
+#TopBar QLabel#ClockLabel { font-size: 13px; }
 
-/* دواير الشريط العلوي: قاعدة الـ QSS بتحدد 32px محتوى + 1px حدود من كل ناحية = 34px فعلي،
-   فنصف قطر 17px بالظبط يرسم دائرة كاملة من غير ما Qt يربّع.
-   البادئة #TopBar ترفع المحدد فوق قاعدة premium اللي بتتلزق بعد طبقة المظهر. */
 #TopBar QPushButton#PremiumToolbarButton {
     min-width: 32px;
     max-width: 32px;
@@ -263,90 +328,95 @@ QPushButton[nav="true"] { border: 1px solid transparent; border-radius: 12px; }
     max-height: 32px;
     padding: 0;
     background-color: rgba(255, 255, 255, 0.05);
-    border: 1px solid #2b3c5e;
-    border-radius: 17px;
+    border: 1px solid #2A3150;
+    border-radius: 16px;
 }
 #TopBar QPushButton#PremiumToolbarButton:hover {
-    background-color: rgba(59, 130, 246, 0.18);
-    border-color: rgba(125, 180, 255, 0.85);
+    background-color: rgba(108, 92, 231, 0.22);
+    border-color: #6C5CE7;
 }
 #TopBar QPushButton#PremiumToolbarButton:pressed {
-    background-color: rgba(59, 130, 246, 0.30);
-    border-color: #93c5fd;
+    background-color: rgba(108, 92, 231, 0.35);
+    border-color: #8F83F5;
 }
 
-/* Qt بيرسم الزوايا مربعة لو نصف القطر عدّى نص ارتفاع الزر، فالـ 18px هي أقصى استدارة شكلها كبسولة */
-QPushButton[categoryFilter="true"] { border-radius: 18px; }
+QPushButton[categoryFilter="true"] { border-radius: 14px; font-size: 13px; }
 
 QTabBar::tab {
     border-radius: 10px;
     padding: 8px 18px;
     margin-left: 4px;
+    font-size: 13px;
 }
 QTabBar::tab:selected {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #1d4ed8, stop:1 #1e40af);
-    border-color: #3b82f6;
+    background-color: #6C5CE7;
+    border-color: #6C5CE7;
     color: #ffffff;
 }
-QTabBar::tab:hover:!selected { background-color: #17233c; color: #dbeafe; }
+QTabBar::tab:hover:!selected { background-color: #1A1F35; color: #F8FAFC; }
 
 QTableWidget {
+    background-color: #1A1F35;
+    alternate-background-color: #151A2E;
+    border: 1px solid #2A3150;
     border-radius: 14px;
-    gridline-color: #16233c;
+    gridline-color: #242A44;
+    font-size: 13px;
 }
 QTableWidget::item { border: none; padding: 6px 8px; }
-QTableWidget::item:hover { background-color: #12203a; }
-QTableWidget::item:selected { background-color: #14305e; color: #eaf2ff; }
+QTableWidget::item:hover { background-color: rgba(108, 92, 231, 0.14); }
+QTableWidget::item:selected { background-color: rgba(108, 92, 231, 0.28); color: #F8FAFC; }
 QHeaderView::section {
-    background-color: #101c33;
+    background-color: #151A2E;
+    color: #9AA3BD;
     border: none;
-    border-bottom: 1px solid #1f2a44;
+    border-bottom: 1px solid #2A3150;
     padding: 9px 8px;
+    font-size: 13px;
     font-weight: 700;
 }
 
-/* كروت الأوضة بيلبسها hossgaming.roomui (CARD_QSS) — مكان واحد للتصميم. */
-
 QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus {
-    border-color: #3b82f6;
-    background-color: rgba(59, 130, 246, 0.10);
+    border-color: #6C5CE7;
+    background-color: #14182B;
 }
 QComboBox QAbstractItemView {
-    background-color: #0d1728;
-    border: 1px solid #26365a;
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
     border-radius: 10px;
-    selection-background-color: #1d4ed8;
-    color: #eaf2ff;
+    selection-background-color: #6C5CE7;
+    color: #F8FAFC;
 }
 
 QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
 QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
-    background-color: #24344f;
+    background-color: #2A3150;
     border-radius: 5px;
     min-height: 32px;
     min-width: 32px;
 }
 QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {
-    background-color: #33507c;
+    background-color: #6C5CE7;
 }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 
 QMenu {
-    background-color: #0d1728;
-    border: 1px solid #26365a;
-    border-radius: 10px;
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
+    border-radius: 12px;
     padding: 6px;
 }
-QMenu::item { padding: 7px 22px; border-radius: 8px; color: #dbe6f7; }
-QMenu::item:selected { background-color: #1d4ed8; color: #ffffff; }
+QMenu::item { padding: 7px 22px; border-radius: 8px; color: #F8FAFC; font-size: 13px; }
+QMenu::item:selected { background-color: #6C5CE7; color: #ffffff; }
 
 QToolTip {
-    background-color: #0d1728;
-    border: 1px solid #2b3f68;
+    background-color: #1A1F35;
+    border: 1px solid #6C5CE7;
     border-radius: 8px;
-    color: #dbe6f7;
+    color: #F8FAFC;
     padding: 6px 10px;
+    font-size: 13px;
 }
 """
 
@@ -554,13 +624,39 @@ def _modules():
 def install() -> None:
     from . import theme
 
+    load_cairo_fonts()
+    if getattr(theme, "load_arabic_font", None) is not None and not getattr(
+        theme.load_arabic_font, "cairo_wrapped", False
+    ):
+        def _cairo_font():
+            return load_cairo_fonts()
+
+        _cairo_font.cairo_wrapped = True
+        theme.load_arabic_font = _cairo_font
+
     original = theme.apply_theme
     if original is None or getattr(original, "skin_wrapped", False):
         return
 
     def apply_theme(app, mode="dark", _orig=original):
+        load_cairo_fonts()
         result = _orig(app, mode)
         try:
+            if app is not None:
+                font = QFont("Cairo")
+                font.setPixelSize(13)
+                app.setFont(font)
+                pal = app.palette()
+                pal.setColor(QPalette.ColorRole.Window, QColor(theme_constants.BG))
+                pal.setColor(QPalette.ColorRole.WindowText, QColor("#F8FAFC"))
+                pal.setColor(QPalette.ColorRole.Base, QColor(theme_constants.CARD))
+                pal.setColor(QPalette.ColorRole.AlternateBase, QColor("#151A2E"))
+                pal.setColor(QPalette.ColorRole.Button, QColor(theme_constants.CARD))
+                pal.setColor(QPalette.ColorRole.ButtonText, QColor("#F8FAFC"))
+                pal.setColor(QPalette.ColorRole.Highlight, QColor(theme_constants.ACCENT))
+                pal.setColor(QPalette.ColorRole.HighlightedText, QColor("#FFFFFF"))
+                pal.setColor(QPalette.ColorRole.PlaceholderText, QColor(theme_constants.MUTED))
+                app.setPalette(pal)
             _apply_extra(app, mode)
         except Exception as exc:  # الثيم الأصلي أهم من طبقة التجميل
             print(f"[skin] extra qss failed: {exc}", file=sys.stderr)

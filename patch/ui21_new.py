@@ -33,10 +33,13 @@
 from __future__ import annotations
 
 import json
+import socket
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 from PySide6.QtCore import (
     QPoint,
@@ -51,6 +54,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QProgressBar,
     QPushButton,
     QSizePolicy,
@@ -63,7 +67,9 @@ MODULE_NAME = "ui21"
 MARK = "/* WE Gaming 2.5 layer */"
 
 BRAND = "WE GAMING"
-VERSION_TAG = "UPDATE 2.5.7 BETA"
+VERSION_TAG = "UPDATE 2.6.9"
+# النص اللي جوه الكبسولة: نسخة قصيرة تدخل في عرض الكارت في سطر واحد.
+PILL_LABEL = "2.6.9"
 SPLASH_CAPTION = "جاري تجهيز عالم الألعاب..."
 # أقل وقت السبلاش يبان فيه: شريط التقدم بيكمل 9 خطوات × 90ms، والشاشة لو
 # اتقفلت مع شاشة الدخول (≈300ms) مابنحسش إنها موجودة أصلاً.
@@ -83,216 +89,453 @@ CONNECTION_CHIP = "ConnectionChip"
 SIDEBAR_FOOTER = "SidebarFooter"
 SPLASH_ROOT = "SplashRoot"
 
-BAND_HEIGHT = 60
-BAND_GAP = 10
+BAND_HEIGHT = 68
+BAND_GAP = 12
 CARD_MIN_WIDTH = 148
 
 # --- لوحة الألوان -------------------------------------------------------
 PALETTE = {
-    "bg_top": "#04060e",
-    "bg_mid": "#070c1c",
-    "bg_bottom": "#0b1226",
-    "panel": "rgba(16, 26, 50, 0.72)",
-    "panel_soft": "rgba(12, 20, 40, 0.55)",
-    "edge": "#22304f",
-    "edge_soft": "rgba(124, 58, 237, 0.32)",
-    "purple": "#8b5cf6",
-    "purple_soft": "#a78bfa",
-    "blue": "#3b82f6",
-    "blue_deep": "#2563eb",
-    "cyan": "#22d3ee",
-    "text": "#eaf2ff",
-    "muted": "#93a9cd",
-    "available": "#22e07f",
-    "running": "#a78bfa",
-    "paused": "#f59e0b",
-    "money": "#22d3ee",
-    "sessions": "#60a5fa",
+    "bg_top": "#0F1220",
+    "bg_mid": "#0F1220",
+    "bg_bottom": "#0F1220",
+    "panel": "#1A1F35",
+    "panel_soft": "#1A1F35",
+    "edge": "#2A3150",
+    "edge_soft": "#6C5CE7",
+    "purple": "#6C5CE7",
+    "purple_soft": "#8B7DF2",
+    "blue": "#6C5CE7",
+    "blue_deep": "#5848D6",
+    "cyan": "#6C5CE7",
+    "text": "#F8FAFC",
+    "muted": "#9AA3BD",
+    "available": "#22C55E",
+    "running": "#6C5CE7",
+    "paused": "#F59E0B",
+    "money": "#22C55E",
+    "sessions": "#6C5CE7",
 }
 
 QSS_21 = MARK + """
-/* --- الخلفية: أسود كحلي بتدرج + توهج بنفسجي هادي في الركن --- */
+/* --- النظام التصميمي الموحد لكل الشاشات --- */
+* {
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+}
+QWidget {
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+    font-size: 13px;
+    color: #F8FAFC;
+}
+QLabel {
+    background-color: transparent;
+    border: none;
+    font-size: 13px;
+}
+QMainWindow, QDialog, QScrollArea, QStackedWidget, QTabWidget, QTabWidget::pane,
+QWidget#ContentPane, QScrollArea#SettingsDevicesScroll,
+QScrollArea#CafeTablesScroll, QWidget#CafeTablesViewport, QWidget#CafeTablesContent,
+QMessageBox {
+    background-color: #0F1220;
+}
 QFrame#GlassRoot {
-    background: qlineargradient(x1:0, y1:0, x2:0.65, y2:1,
-        stop:0 #04060e, stop:0.45 #070c1c, stop:1 #0b1226);
+    background-color: #0F1220;
 }
 QFrame#GlassCard {
-    background: qlineargradient(x1:0, y1:0, x2:0.55, y2:1,
-        stop:0 rgba(13, 20, 42, 0.96),
-        stop:0.55 rgba(9, 14, 30, 0.97),
-        stop:1 rgba(24, 15, 44, 0.94));
-    border: 1px solid rgba(139, 92, 246, 0.26);
-    border-radius: 18px;
+    background-color: #0F1220;
+    border: 1px solid #2A3150;
+    border-radius: 14px;
 }
-QFrame#GlassTitleBar { background: rgba(255, 255, 255, 0.035); }
-QLabel#GlassTitleText { color: #dbe7ff; font-size: 12px; font-weight: 600; }
+QFrame#GlassTitleBar { background-color: #1A1F35; }
+QLabel#GlassTitleText { color: #F8FAFC; font-size: 13px; font-weight: 700; }
 
 /* --- القائمة الجانبية --- */
 QFrame#Sidebar {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 rgba(24, 16, 46, 0.55), stop:1 rgba(7, 11, 24, 0.30));
-    border: 1px solid rgba(124, 58, 237, 0.18);
-    border-radius: 14px;
+    background-color: #0F1220;
+    border: none;
+    border-left: 1px solid #2A3150;
+    border-radius: 0px;
 }
 QFrame#BrandMark {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 rgba(139, 92, 246, 0.22), stop:1 rgba(37, 99, 235, 0.14));
-    border: 1px solid rgba(167, 139, 250, 0.34);
-    border-radius: 13px;
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
+    border-radius: 14px;
 }
-QLabel#BrandTitle { color: #ffffff; font-size: 17px; font-weight: 800; letter-spacing: 0.4px; }
-QLabel#BrandSubtitle { color: #a9c0e4; font-size: 11px; }
-QPushButton#VersionPill {
-    background-color: rgba(139, 92, 246, 0.16);
-    border: 1px solid rgba(167, 139, 250, 0.55);
-    border-radius: 11px;
-    color: #d8caff;
-    font-size: 10px;
+QLabel#BrandLogo {
+    background-color: #6C5CE7;
+    color: #FFFFFF;
+    border-radius: 10px;
+    font-size: 13px;
     font-weight: 700;
-    padding: 3px 10px;
+}
+QLabel#BrandTitle { color: #F8FAFC; font-size: 15px; font-weight: 700; }
+QLabel#BrandSubtitle, QLabel#SidebarNote { color: #9AA3BD; font-size: 13px; }
+QPushButton#VersionPill {
+    background-color: rgba(108, 92, 231, 0.18);
+    border: 1px solid #6C5CE7;
+    border-radius: 10px;
+    color: #E2DEFF;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 2px 8px;
+    min-height: 22px;
 }
 QPushButton#VersionPill:hover {
-    background-color: rgba(139, 92, 246, 0.28);
-    border-color: #a78bfa;
-    color: #ffffff;
+    background-color: #6C5CE7;
+    border-color: #8B7DF2;
+    color: #FFFFFF;
 }
-QLabel#SidebarTagline { color: #7f96bd; font-size: 10px; font-style: italic; }
-QLabel#SidebarProduct { color: #8aa4c8; font-size: 10px; font-weight: 600; }
+QLabel#SidebarTagline { color: #9AA3BD; font-size: 13px; }
+QLabel#SidebarProduct { color: #9AA3BD; font-size: 13px; font-weight: 700; }
 
-/* كتلة الهوية تحت اللوجو: بتاخد من الفراغ الشاقولي الفاضي في القائمة
-   الجانبية (~290px) فمفيش أي تأثير على ارتفاع منطقة المحتوى. */
 QFrame#SidebarChrome {
-    background: rgba(11, 18, 38, 0.55);
-    border: 1px solid rgba(124, 58, 237, 0.22);
-    border-radius: 12px;
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
+    border-radius: 14px;
 }
-QLabel#SidebarDate { color: #cfe0ff; font-size: 11px; font-weight: 600; }
-QLabel#SyncSummary { color: #93a9cd; font-size: 9px; }
+QFrame#SidebarChrome QLabel {
+    font-size: 13px;
+    padding: 0px;
+    background: transparent;
+    border: none;
+}
+QLabel#SidebarDate { color: #F8FAFC; font-size: 13px; font-weight: 700; }
+QLabel#SyncSummary { color: #9AA3BD; font-size: 13px; }
+QPushButton#OnlineSwitch {
+    background-color: rgba(34, 197, 94, 0.14);
+    border: 1px solid #22C55E;
+    border-radius: 10px;
+    color: #86EFAC;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 4px 10px;
+    min-height: 24px;
+}
+QPushButton#OnlineSwitch:hover { border-color: #4ADE80; }
+QPushButton#OnlineSwitch:checked {
+    background-color: rgba(34, 197, 94, 0.22);
+    border-color: #22C55E;
+    color: #BBF7D0;
+}
+QPushButton#OnlineSwitch:!checked {
+    background-color: rgba(154, 163, 189, 0.12);
+    border-color: #2A3150;
+    color: #9AA3BD;
+}
+
+/* --- أزرار التنقل في القائمة الجانبية --- */
+QPushButton[nav="true"] {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    color: #9AA3BD;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: right;
+    padding: 0 12px;
+    min-height: 42px;
+}
+QPushButton[nav="true"]:hover {
+    background-color: rgba(108, 92, 231, 0.14);
+    border-color: #2A3150;
+    color: #F8FAFC;
+}
+QPushButton[nav="true"]:checked,
+QPushButton[nav="true"][active="true"] {
+    background-color: #6C5CE7;
+    border-color: #6C5CE7;
+    color: #FFFFFF;
+}
+QLabel#NavText {
+    color: #CBD5E1;
+    font-size: 13px;
+    font-weight: 700;
+    background: transparent;
+}
+QPushButton[nav="true"]:checked QLabel#NavText,
+QPushButton[nav="true"][active="true"] QLabel#NavText {
+    color: #FFFFFF;
+}
 
 /* --- الشريط العلوي --- */
 QFrame#TopBar {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-        stop:0 rgba(139, 92, 246, 0.10), stop:0.55 rgba(9, 14, 30, 0.0),
-        stop:1 rgba(34, 211, 238, 0.07));
+    background-color: #0F1220;
     border: none;
-    border-bottom: 1px solid rgba(124, 58, 237, 0.22);
+    border-bottom: 1px solid #2A3150;
 }
-QLabel#TopBarTitle { color: #ffffff; font-size: 17px; font-weight: 800; }
+QLabel#TopBarTitle { color: #F8FAFC; font-size: 15px; font-weight: 700; }
 QLabel#TopChip {
-    background-color: rgba(37, 99, 235, 0.12);
-    border: 1px solid rgba(96, 165, 250, 0.45);
+    background-color: rgba(108, 92, 231, 0.16);
+    border: 1px solid #6C5CE7;
     border-radius: 13px;
-    color: #bcd4f7;
-    font-size: 12px;
-    padding: 5px 14px;
+    color: #E2DEFF;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 4px 12px;
 }
 QLabel#ConnectionChip {
-    background-color: rgba(34, 224, 127, 0.10);
-    border: 1px solid rgba(34, 224, 127, 0.42);
-    border-radius: 13px;
-    color: #9ff0c4;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 5px 12px;
+    background-color: rgba(34, 197, 94, 0.14);
+    border: 1px solid #22C55E;
+    border-radius: 12px;
+    color: #86EFAC;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 4px 10px;
 }
 QLabel#ClockLabel {
-    background-color: rgba(15, 23, 42, 0.55);
-    border: 1px solid rgba(148, 163, 184, 0.28);
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
     border-radius: 13px;
-    color: #dbe7ff;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 5px 14px;
+    color: #F8FAFC;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 4px 12px;
 }
 
-/* --- عناوين الصفحات --- */
-QLabel#PageTitle { color: #ffffff; font-size: 22px; font-weight: 800; }
-QLabel#SectionTitle { color: #cfe0ff; font-size: 13px; font-weight: 700; }
-QLabel#PageHint { color: #93a9cd; font-size: 11px; }
+/* --- العناوين الموحدة --- */
+QLabel#PageTitle, QLabel#WelcomeTitle {
+    color: #F8FAFC;
+    font-size: 22px;
+    font-weight: 700;
+}
+QLabel#SectionTitle, QLabel#OrderSectionTitle, QLabel#RoomSectionTitle,
+QLabel#CafeProductName, QLabel#LiveRowName, QLabel#MotionSettingsTitle,
+QLabel#BookingCustomerName {
+    color: #F8FAFC;
+    font-size: 15px;
+    font-weight: 700;
+}
+QLabel#PageHint, QLabel#SessionStatTitle, QLabel#SessionSummaryTitle,
+QLabel#CafeProductInventory, QLabel#CafeAccountUnitPrice,
+QLabel#BookingMeta, QLabel#BookingEmptyText, QLabel#MotionSettingsIntro,
+QLabel#MotionSettingsStatus, QLabel[cardLabel="true"] {
+    color: #9AA3BD;
+    font-size: 13px;
+}
 
-/* --- كروت الزجاج العامة --- */
-QFrame#Card, QFrame#StatCard, QFrame#LiveRow, QFrame#SessionSummaryCard {
-    background: qlineargradient(x1:0, y1:0, x2:0.8, y2:1,
-        stop:0 rgba(19, 29, 55, 0.88), stop:1 rgba(11, 17, 35, 0.82));
-    border: 1px solid rgba(124, 58, 237, 0.22);
+/* --- الكروت الموحدة (#1A1F35, radius 14) --- */
+QFrame#Card, QFrame#StatCard, QFrame#LiveRow, QFrame#SessionSummaryCard,
+QFrame#SettingsDeviceCard, QFrame#DeviceDetailCard, QFrame#CafeProductCard,
+QFrame#OrderCard, QFrame#BookingRequestCard, QFrame#MotionSettingsCard,
+QFrame#QrSettingsCard, QFrame#WelcomeCard, QFrame#SidebarFooter, QFrame#PayBar {
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
     border-radius: 14px;
 }
-QFrame#Card:hover, QFrame#StatCard:hover, QFrame#SessionSummaryCard:hover {
-    border-color: rgba(34, 211, 238, 0.42);
+QFrame#Card:hover, QFrame#StatCard:hover, QFrame#SessionSummaryCard:hover,
+QFrame#SettingsDeviceCard:hover, QFrame#CafeProductCard:hover,
+QFrame#BookingRequestCard:hover {
+    border-color: #6C5CE7;
+}
+QGroupBox {
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
+    border-radius: 14px;
+    margin-top: 14px;
+    padding: 16px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #F8FAFC;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top right;
+    padding: 0 8px;
+    color: #F8FAFC;
+    font-size: 15px;
+    font-weight: 700;
 }
 
 /* --- شريط الإحصائيات --- */
 QFrame#StatBand { background: transparent; border: none; }
 QFrame#SessionStatCard {
-    background: qlineargradient(x1:0, y1:0, x2:0.75, y2:1,
-        stop:0 rgba(23, 33, 63, 0.92), stop:1 rgba(12, 18, 38, 0.88));
-    border: 1px solid rgba(124, 58, 237, 0.26);
-    border-top: 1px solid rgba(167, 139, 250, 0.40);
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
     border-radius: 14px;
 }
 QFrame#SessionStatCard:hover {
-    border-color: rgba(34, 211, 238, 0.55);
-    background: qlineargradient(x1:0, y1:0, x2:0.75, y2:1,
-        stop:0 rgba(29, 42, 78, 0.95), stop:1 rgba(15, 23, 47, 0.92));
+    border-color: #6C5CE7;
 }
-QFrame#SessionStatCard[accent="green"] { border-left: 3px solid #22e07f; }
-QFrame#SessionStatCard[accent="violet"] { border-left: 3px solid #a78bfa; }
-QFrame#SessionStatCard[accent="orange"] { border-left: 3px solid #f59e0b; }
-QFrame#SessionStatCard[accent="cyan"] { border-left: 3px solid #22d3ee; }
-QFrame#SessionStatCard[accent="blue"] { border-left: 3px solid #60a5fa; }
-QFrame#SessionStatCard[accent="purple"] { border-left: 3px solid #8b5cf6; }
-QLabel#SessionStatTitle { color: #93a9cd; font-size: 11px; font-weight: 600; }
-QLabel#SessionStatValue { color: #ffffff; font-size: 19px; font-weight: 800; }
+QFrame#SessionStatCard[accent="green"] { border-right: 3px solid #22C55E; }
+QFrame#SessionStatCard[accent="violet"] { border-right: 3px solid #6C5CE7; }
+QFrame#SessionStatCard[accent="orange"] { border-right: 3px solid #F59E0B; }
+QFrame#SessionStatCard[accent="cyan"] { border-right: 3px solid #22C55E; }
+QFrame#SessionStatCard[accent="blue"] { border-right: 3px solid #6C5CE7; }
+QFrame#SessionStatCard[accent="purple"] { border-right: 3px solid #6C5CE7; }
+QLabel#SessionStatValue, QLabel[cardValue="true"] {
+    color: #F8FAFC;
+    font-size: 15px;
+    font-weight: 700;
+}
 QLabel#SessionStatIcon {
-    background-color: rgba(139, 92, 246, 0.14);
-    border: 1px solid rgba(167, 139, 250, 0.34);
+    background-color: rgba(108, 92, 231, 0.16);
+    border: 1px solid rgba(108, 92, 231, 0.45);
     border-radius: 10px;
+}
+
+/* --- الأزرار والمدخلات والتبويبات --- */
+QPushButton {
+    background-color: #1A1F35;
+    color: #F8FAFC;
+    border: 1px solid #2A3150;
+    border-radius: 12px;
+    padding: 7px 14px;
+    min-height: 36px;
+    font-size: 13px;
+    font-weight: 700;
+}
+QPushButton:hover {
+    background-color: #232946;
+    border-color: #6C5CE7;
+}
+QPushButton[kind="primary"], QPushButton[premiumRole="info"] {
+    background-color: #6C5CE7;
+    border: 1px solid #6C5CE7;
+    color: #FFFFFF;
+}
+QPushButton[kind="primary"]:hover, QPushButton[premiumRole="info"]:hover {
+    background-color: #7D6FF0;
+    border-color: #8B7DF2;
+}
+QPushButton[kind="success"], QPushButton[premiumRole="positive"] {
+    background-color: #22C55E;
+    border: 1px solid #22C55E;
+    color: #FFFFFF;
+}
+QPushButton[kind="success"]:hover, QPushButton[premiumRole="positive"]:hover {
+    background-color: #16A34A;
+    border-color: #4ADE80;
+}
+QPushButton[kind="danger"], QPushButton[premiumRole="danger"] {
+    background-color: #EF4444;
+    border: 1px solid #EF4444;
+    color: #FFFFFF;
+}
+QPushButton[kind="danger"]:hover, QPushButton[premiumRole="danger"]:hover {
+    background-color: #DC2626;
+    border-color: #F87171;
+}
+QPushButton[kind="ghost"] {
+    background-color: transparent;
+    border: 1px solid #2A3150;
+    color: #E2E8F0;
+}
+QPushButton[kind="ghost"]:hover {
+    background-color: rgba(108, 92, 231, 0.16);
+    border-color: #6C5CE7;
+}
+QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QTextEdit, QDateEdit, QAbstractSpinBox {
+    background-color: #0F1220;
+    border: 1px solid #2A3150;
+    border-radius: 12px;
+    padding: 7px 12px;
+    min-height: 36px;
+    color: #F8FAFC;
+    font-size: 13px;
+    selection-background-color: #6C5CE7;
+}
+QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus,
+QTextEdit:focus, QDateEdit:focus {
+    border-color: #6C5CE7;
+}
+QCheckBox {
+    spacing: 10px;
+    color: #F8FAFC;
+    font-size: 13px;
+}
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+}
+QCheckBox::indicator:unchecked {
+    background-color: #0F1220;
+    border: 1px solid #2A3150;
+    border-radius: 5px;
+}
+QCheckBox::indicator:checked {
+    background-color: #6C5CE7;
+    border: 1px solid #6C5CE7;
+    border-radius: 5px;
+}
+QTabBar::tab {
+    background-color: #1A1F35;
+    color: #9AA3BD;
+    border: 1px solid #2A3150;
+    border-radius: 10px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+}
+QTabBar::tab:selected {
+    background-color: #6C5CE7;
+    border-color: #6C5CE7;
+    color: #FFFFFF;
+}
+QProgressBar {
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
+    border-radius: 4px;
+}
+QProgressBar::chunk {
+    background-color: #6C5CE7;
+    border-radius: 4px;
+}
+QSlider::groove:horizontal {
+    height: 6px;
+    background: #2A3150;
+    border-radius: 3px;
+}
+QSlider::sub-page:horizontal {
+    background: #6C5CE7;
+    border-radius: 3px;
+}
+QSlider::handle:horizontal {
+    width: 16px;
+    margin: -5px 0;
+    background: #F8FAFC;
+    border: 2px solid #6C5CE7;
+    border-radius: 8px;
 }
 
 /* --- سبلاش التحميل --- */
 QFrame#SplashRoot {
-    background: qlineargradient(x1:0, y1:0, x2:0.7, y2:1,
-        stop:0 #0b0718, stop:0.5 #070c1c, stop:1 #120a26);
-    border: 1px solid rgba(139, 92, 246, 0.45);
-    border-radius: 20px;
+    background-color: #0F1220;
+    border: 1px solid #6C5CE7;
+    border-radius: 14px;
 }
-QLabel#SplashBrand { color: #ffffff; font-size: 34px; font-weight: 900; letter-spacing: 2px; }
-QLabel#SplashVersion { color: #c4b5fd; font-size: 13px; font-weight: 700; letter-spacing: 3px; }
-QLabel#SplashCaption { color: #9fb4d8; font-size: 12px; }
-QLabel#SplashFooter { color: #6f86ab; font-size: 10px; }
+QLabel#SplashBrand { color: #F8FAFC; font-size: 28px; font-weight: 700; }
+QLabel#SplashVersion { color: #6C5CE7; font-size: 13px; font-weight: 700; }
+QLabel#SplashCaption { color: #9AA3BD; font-size: 13px; }
+QLabel#SplashFooter { color: #9AA3BD; font-size: 13px; }
 QProgressBar#SplashBar {
-    background-color: rgba(148, 163, 184, 0.14);
-    border: 1px solid rgba(139, 92, 246, 0.35);
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
     border-radius: 5px;
     color: transparent;
 }
 QProgressBar#SplashBar::chunk {
     border-radius: 4px;
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-        stop:0 #7c3aed, stop:0.55 #3b82f6, stop:1 #22d3ee);
+    background-color: #6C5CE7;
 }
 
-/* --- شريط الحالة السفلي --- */
-QFrame#SidebarFooter {
-    background: rgba(10, 16, 34, 0.55);
-    border: 1px solid rgba(124, 58, 237, 0.20);
-    border-radius: 12px;
-}
+/* --- شريط الحالة --- */
 QLabel#ConnectionChip[link="online"] {
-    background-color: rgba(34, 224, 127, 0.12);
-    border-color: rgba(34, 224, 127, 0.55);
-    color: #9ff0c4;
+    background-color: rgba(34, 197, 94, 0.14);
+    border-color: #22C55E;
+    color: #86EFAC;
 }
 QLabel#ConnectionChip[link="sync"] {
-    background-color: rgba(245, 158, 11, 0.12);
-    border-color: rgba(245, 158, 11, 0.55);
-    color: #fcd34d;
+    background-color: rgba(245, 158, 11, 0.14);
+    border-color: #F59E0B;
+    color: #FCD34D;
 }
 QLabel#ConnectionChip[link="offline"] {
-    background-color: rgba(239, 68, 68, 0.12);
-    border-color: rgba(248, 113, 113, 0.55);
-    color: #fecaca;
+    background-color: rgba(239, 68, 68, 0.14);
+    border-color: #EF4444;
+    color: #FCA5A5;
 }
+QLabel#DeviceStatusActive { color: #22C55E; font-weight: 700; font-size: 13px; }
+QLabel#DeviceStatusInactive { color: #F59E0B; font-weight: 700; font-size: 13px; }
+QLabel#DeviceStatusArchived { color: #EF4444; font-weight: 700; font-size: 13px; }
 """
 
 # كل كارت: (المفتاح في dashboard_stats، العنوان، الأيقونة، اللون)
@@ -382,8 +625,8 @@ class StatCard(QFrame):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
         row = QHBoxLayout(self)
-        row.setContentsMargins(10, 8, 12, 8)
-        row.setSpacing(9)
+        row.setContentsMargins(16, 10, 16, 10)
+        row.setSpacing(12)
 
         self.icon_label = QLabel(self)
         self.icon_label.setObjectName(STAT_ICON)
@@ -394,9 +637,12 @@ class StatCard(QFrame):
             self.icon_label.setPixmap(pixmap)
 
         column = QVBoxLayout()
-        column.setSpacing(1)
+        column.setSpacing(2)
         self.title_label = QLabel(title, self)
         self.title_label.setObjectName(STAT_TITLE)
+        self.title_label.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
         self.value_label = QLabel("—", self)
         self.value_label.setObjectName(STAT_VALUE)
         self.value_label.setAlignment(
@@ -479,11 +725,80 @@ def _sync_status(db) -> dict:
         return {}
 
 
+# --------------------------------------------------------------------------
+# الاتصال: مفتاح تشغيل/إيقاف محفوظ + فحص إنترنت في الخلفية
+# --------------------------------------------------------------------------
+_NET = {"ok": True, "at": 0.0}
+_NET_STARTED = False
+_NET_LOCK = threading.Lock()
+
+
+def _sync_config(db) -> dict:
+    """إعدادات المزامنة الحالية بدون ما نلمس قاعدة البيانات لو مش موجودة."""
+    module = sys.modules.get("hossgaming.sync_client")
+    if module is None:
+        return {}
+    try:
+        client = module.active_client_for(db)
+        if client is not None:
+            return dict(getattr(client, "config", None) or {})
+        return dict(module.load_config(db) or {})
+    except Exception as exc:  # noqa: BLE001 — العرض ميقفش بسبب الإعدادات
+        _log("sync config:", exc)
+        return {}
+
+
+def _probe_host(db) -> str:
+    try:
+        host = urlparse(str(_sync_config(db).get("project_url") or "")).hostname
+    except Exception:  # noqa: BLE001
+        host = None
+    return host or "supabase.co"
+
+
+def _start_net_probe(host: str) -> None:
+    """فحص إنترنت في ثريد منفصل كل 8 ثواني — الشاشة ما بتستناش."""
+    global _NET_STARTED
+    with _NET_LOCK:
+        if _NET_STARTED:
+            return
+        _NET_STARTED = True
+
+    def work() -> None:
+        while True:
+            try:
+                socket.create_connection((host, 443), timeout=2.0).close()
+                _NET["ok"] = True
+            except OSError:
+                _NET["ok"] = False
+            _NET["at"] = time.monotonic()
+            time.sleep(8)
+
+    threading.Thread(target=work, name="net-probe", daemon=True).start()
+
+
+def internet_ready(db) -> bool:
+    """هل فيه نت فعلاً؟ آخر نتيجة فحص، مش مجرد وجود كود ربط."""
+    _start_net_probe(_probe_host(db))
+    return bool(_NET["ok"])
+
+
+def sync_switch_on(db) -> bool:
+    return bool(_sync_config(db).get("online", True))
+
+
 def connection_state(db) -> tuple[str, str]:
-    """Online denotes a stored branch identity; connectivity is shown separately."""
+    """(نص الكارت، الحالة).
+
+    Online = مربوط + المفتاح شغّال + فيه إنترنت فعلاً.
+    """
     status = _sync_status(db)
     if not status.get("tenant_id") or not status.get("branch_id"):
-        return "غير مربوط", "offline"
+        return "غير مربوط", "unbound"
+    if not sync_switch_on(db):
+        return "المزامنة متوقفة", "off"
+    if not internet_ready(db):
+        return "يعمل بدون إنترنت", "offline"
     branch_id = str(status.get("branch_id") or "")
     branch = str(status.get("branch_name") or branch_id[:8])
     pending = int(status.get("pending") or 0)
@@ -491,16 +806,41 @@ def connection_state(db) -> tuple[str, str]:
     return f"Online · {branch}{suffix}", "online"
 
 
+def connection_note(state: str) -> str:
+    """السطر اللي تحت الكارت — بيقول الحقيقة بس."""
+    if state == "online":
+        return "البيانات متزامنة"
+    if state == "off":
+        return "المزامنة متوقفة — شغّلها من الزرار"
+    if state == "unbound":
+        return "غير مربوط — أدخل كود الربط"
+    return "يعمل بدون إنترنت — البيانات محفوظة محليًا"
+
+
+def _short_time(value) -> str:
+    """وقت قصير للكارت: 06:18 بدل 2026-12-11T06:18:06."""
+    text = str(value or "")
+    if not text or text == "لسه":
+        return "لسه"
+    try:
+        return text.split("T", 1)[1][:5] if "T" in text else text[:16]
+    except Exception:  # noqa: BLE001
+        return text[:16]
+
+
 def _sync_summary(status: dict) -> str:
+    """ملخص قصير: كل سطر يدخل في عرض الكارت من غير قص."""
     if not status.get("tenant_id") or not status.get("branch_id"):
         return "غير مربوط — أدخل كود الربط"
     branch_id = str(status.get("branch_id") or "")
     branch = str(status.get("branch_name") or branch_id[:8])
+    pulled = _short_time(status.get("last_pull_at"))
+    received = int(status.get("last_pull_received") or 0)
+    pending = int(status.get("pending") or 0)
     return (
         f"الفرع: {branch}\n"
-        f"آخر pull: {status.get('last_pull_at') or 'لسه'} "
-        f"({int(status.get('last_pull_received') or 0)} عملية) · "
-        f"منتظر: {int(status.get('pending') or 0)}"
+        f"آخر pull {pulled} · {received} عملية\n"
+        f"منتظر: {pending}"
     )
 
 
@@ -570,8 +910,8 @@ def build_band(page) -> bool:
         if current >= 0:
             layout.takeAt(current)
         layout.insertWidget(position, band, 0, Qt.AlignmentFlag.AlignTop)
-    if layout.spacing() > 7:
-        layout.setSpacing(7)
+    if layout.spacing() != 12:
+        layout.setSpacing(12)
 
     # «ملخص اليوم» بقى مكرر: الشريط اللي فوقه بياخد نفس الأرقام من
     # ``Database.dashboard_stats()``، والطلب إن الشاشة الرئيسية تفتح من غيره.
@@ -652,6 +992,31 @@ def sync_band(page) -> None:
 #    الساعة في ``#ClockLabel`` بنخليها مختصرة (يوم + ساعة) عشان تدخل في الـ 96px
 #    المتاحين لها، والتاريخ الكامل بيظهر في الشريط الجانبي.
 # --------------------------------------------------------------------------
+def _toggle_online(window, checked: bool) -> None:
+    """زرار الاتصال: يوقف المزامنة فورًا أو يرجّعها، ويحفظ الحالة في الإعدادات."""
+    module = sys.modules.get("hossgaming.sync_client")
+    db = getattr(window, "db", None)
+    if module is None or db is None:
+        return
+    try:
+        client = module.active_client_for(db) or module.SyncClient(db)
+        config = dict(getattr(client, "config", None) or module.load_config(db) or {})
+        if bool(config.get("online", True)) == bool(checked):
+            return
+        config["online"] = bool(checked)
+        module.save_config(config, db)
+        client.config = config
+        if checked:
+            if config.get("enabled"):
+                client.request_sync()
+        else:
+            client.stop()
+        module.log_debug(db, f"online switch set to {bool(checked)}")
+    except Exception as exc:  # noqa: BLE001 — الزرار ميقفش البرنامج
+        _log("online switch:", exc)
+    refresh_chrome(window)
+
+
 def dress_sidebar(window) -> int:
     """كتلة هوية تحت لوجو القائمة الجانبية: الإصدار + التاريخ + حالة الاتصال."""
     sidebar = window.findChild(QFrame, "Sidebar")
@@ -666,38 +1031,52 @@ def dress_sidebar(window) -> int:
 
     chrome = QFrame(sidebar)
     chrome.setObjectName(SIDEBAR_CHROME)
+    # الكارت بيكبر على قد كتابته — مش ارتفاع ثابت ولا قصّ.
+    chrome.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
     column = QVBoxLayout(chrome)
-    column.setContentsMargins(10, 7, 10, 7)
+    column.setContentsMargins(8, 7, 8, 8)
     column.setSpacing(5)
+    column.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
 
     date_label = QLabel(chrome)
     date_label.setObjectName(SIDEBAR_DATE)
     date_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    date_label.setWordWrap(True)
 
-    row = QHBoxLayout()
-    row.setContentsMargins(0, 0, 0, 0)
-    row.setSpacing(6)
-
-    pill = QPushButton(VERSION_TAG, chrome)
+    # كل عنصر في سطر لوحده، بعرض الكارت كله، عشان مفيش نص يتزحم ويتقص.
+    pill = QPushButton(PILL_LABEL, chrome)
     pill.setObjectName(VERSION_PILL)
     pill.setCursor(Qt.PointingHandCursor)
     pill.setFlat(True)
     pill.setToolTip(f"{BRAND} — {VERSION_TAG}")
+    pill.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     pill.clicked.connect(lambda _=False: _show_release(window))
 
     chip = QLabel(chrome)
     chip.setObjectName(CONNECTION_CHIP)
     chip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    chip.setWordWrap(True)
+    chip.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
 
-    row.addWidget(pill, 0)
-    row.addWidget(chip, 1)
     detail = QLabel(chrome)
     detail.setObjectName("SyncSummary")
     detail.setAlignment(Qt.AlignmentFlag.AlignCenter)
     detail.setWordWrap(True)
+    detail.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+
+    switch = QPushButton("المزامنة: شغّالة", chrome)
+    switch.setObjectName("OnlineSwitch")
+    switch.setCheckable(True)
+    switch.setCursor(Qt.PointingHandCursor)
+    switch.setToolTip("شغّل أو أوقف المزامنة مع السحابة. الحالة بتتحفظ بعد الإفلاق.")
+    switch.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    switch.toggled.connect(lambda checked: _toggle_online(window, checked))
+
     column.addWidget(date_label)
-    column.addLayout(row)
+    column.addWidget(pill)
+    column.addWidget(chip)
     column.addWidget(detail)
+    column.addWidget(switch)
 
     # بنلزّقها بعد البلوك مباشرة (قبل الفاصل الشاقولي) فمفيش قسم اتشيل ولا
     # زرار اتغيّر — القائمة الجانبية كلها زي ما هي.
@@ -705,6 +1084,8 @@ def dress_sidebar(window) -> int:
     window._ui21_date = date_label
     window._ui21_chip = chip
     window._ui21_sync_detail = detail
+    window._ui21_chrome = chrome
+    window._ui21_switch = switch
     refresh_chrome(window)
     if getattr(window, "_ui21_sync_timer", None) is None:
         timer = QTimer(window)
@@ -750,14 +1131,26 @@ def refresh_chrome(window) -> None:
             chip.setProperty("link", state)
             _repolish(chip)
         if note is not None:
-            subline = (
-                "Our dear customer, Welcome back"
-                if state == "online"
-                else "يعمل بدون إنترنت — البيانات محفوظة محليًا"
-            )
+            subline = connection_note(state)
             if note.text() != subline:
                 note.setText(subline)
         chip.setToolTip(_sync_summary(sync_status))
+        switch = getattr(window, "_ui21_switch", None)
+        if switch is not None:
+            try:
+                is_on = sync_switch_on(window.db)
+                if switch.isChecked() != is_on:
+                    switch.setChecked(is_on)
+                label = "المزامنة: شغّالة" if is_on else "المزامنة: موقوفة"
+                if switch.text() != label:
+                    switch.setText(label)
+            except Exception as exc:  # noqa: BLE001
+                _log("switch:", exc)
+        holder = getattr(window, "_ui21_chrome", None)
+        if holder is not None:
+            need = holder.sizeHint().height()
+            if holder.minimumHeight() != need:
+                holder.setMinimumHeight(need)
     detail = getattr(window, "_ui21_sync_detail", None)
     if detail is not None:
         summary = _sync_summary(sync_status)
@@ -1069,6 +1462,91 @@ def _patch_theme(modules) -> None:
     theme._ui21_theme = True
 
 
+_PAGE_SUBTITLES = {
+    "SessionsPage": "إدارة الغرف والأجهزة ومتابعة الجلسات النشطة.",
+    "DeviceDetailPage": "بيانات الغرفة وإدارة الجلسة والطلبات.",
+}
+
+
+def unify_page_chrome(root: QWidget) -> None:
+    """Enforce consistent right-aligned header + card padding (16) + gap (12)."""
+    if root is None:
+        return
+    try:
+        root.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+    except Exception:
+        pass
+
+    pages: list[QWidget] = []
+    if type(root).__name__.endswith("Page"):
+        pages.append(root)
+    pages.extend(
+        w for w in root.findChildren(QWidget)
+        if type(w).__name__.endswith("Page")
+    )
+
+    for page in pages:
+        page_type = type(page).__name__
+        holder = getattr(page, "dashboard_page", None) if page_type == "SessionsPage" else page
+        if holder is None:
+            holder = page
+        layout = holder.layout()
+        if layout is not None and layout.spacing() != 12:
+            layout.setSpacing(12)
+
+        # Ensure every page has right-aligned PageTitle + small muted PageHint under it
+        title = holder.findChild(QLabel, "PageTitle")
+        if title is not None:
+            title.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            hint = holder.findChild(QLabel, "PageHint")
+            if hint is None and page_type in _PAGE_SUBTITLES:
+                hint = QLabel(_PAGE_SUBTITLES[page_type], holder)
+                hint.setObjectName("PageHint")
+                hint.setWordWrap(True)
+                hint.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                parent_layout = title.parentWidget().layout() if title.parentWidget() else None
+                if parent_layout is not None:
+                    idx = parent_layout.indexOf(title)
+                    if idx >= 0:
+                        if parent_layout.__class__.__name__ == "QHBoxLayout":
+                            # Wrap title + subtitle vertically inside the header row
+                            parent_layout.takeAt(idx)
+                            vbox = QVBoxLayout()
+                            vbox.setContentsMargins(0, 0, 0, 0)
+                            vbox.setSpacing(4)
+                            vbox.addWidget(title)
+                            vbox.addWidget(hint)
+                            parent_layout.insertLayout(idx, vbox)
+                        else:
+                            parent_layout.insertWidget(idx + 1, hint)
+            elif hint is not None:
+                hint.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        # Normalize card padding (16) and gap (12) on non-room-grid cards (Settings, Cafe, Cashbox, etc.)
+        for card in page.findChildren(QFrame):
+            name = card.objectName()
+            if name in {
+                "Card", "SettingsDeviceCard", "DeviceDetailCard",
+                "CafeProductCard", "OrderCard", "BookingRequestCard",
+                "MotionSettingsCard", "QrSettingsCard",
+            }:
+                c_lay = card.layout()
+                if c_lay is not None:
+                    c_lay.setContentsMargins(16, 16, 16, 16)
+                    if c_lay.spacing() < 10:
+                        c_lay.setSpacing(12)
+        for lbl in page.findChildren(QLabel):
+            if lbl.objectName() in {"SectionTitle", "PageTitle", "PageHint"}:
+                lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+    # Ensure settings devices scroll list has 12px gap between device cards
+    for sub in root.findChildren(QWidget):
+        if type(sub).__name__ == "SettingsPage":
+            dev_lay = getattr(sub, "devices_layout", None)
+            if dev_lay is not None:
+                dev_lay.setSpacing(12)
+
+
 def _patch_main_window(modules) -> None:
     mw = modules["main_window"]
     cls = mw.MainWindow
@@ -1081,6 +1559,7 @@ def _patch_main_window(modules) -> None:
         try:
             dress_sidebar(self)
             dress_footer(self)
+            unify_page_chrome(self)
         except Exception as exc:
             _log("chrome:", exc)
 
@@ -1103,6 +1582,7 @@ def _patch_main_window(modules) -> None:
                     # كارت «ملخص اليوم» بيُضاف بعد بناء SessionsPage، فبتعيد
                     # موضعة الشريط عند كل فتح للشاشة بدل ما يستنى الـ tick.
                     build_band(current)
+                unify_page_chrome(current)
             refresh_chrome(self)
         except Exception as exc:
             _log("page fade:", exc)

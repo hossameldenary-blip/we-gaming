@@ -45,9 +45,22 @@ export function elapsedSeconds(row: Record<string, unknown>, now = Date.now()): 
   return accumulated + Math.max(0, Math.floor((now - started) / 1000))
 }
 
-export function currentCharge(row: Record<string, unknown>, now = Date.now()): number {
+export function billableCharge(
+  row: Record<string, unknown>,
+  minimumHour = true,
+  now = Date.now(),
+): number {
   if (row.booking_type === 'fixed') return asNumber(row.fixed_charge)
-  return asNumber(row.hourly_rate) * elapsedSeconds(row, now) / 3600
+  const rate = asNumber(row.hourly_rate)
+  const seconds = elapsedSeconds(row, now)
+  if (!minimumHour) return rate * seconds / 3600
+  // أقل من أو يساوي 60 دقيقة = ساعة كاملة. الأكثر من ساعة = السعر × (الثواني ÷ 3600).
+  if (seconds <= 3600) return rate
+  return rate * seconds / 3600
+}
+
+export function currentCharge(row: Record<string, unknown>, now = Date.now()): number {
+  return billableCharge(row, true, now)
 }
 
 export function hallDeviceLabel(row: Record<string, unknown>): string {
@@ -122,6 +135,7 @@ export function summarize(rows: SourceRow[], within: (value: unknown) => boolean
   const sales = rowsOf(rows, 'sales').filter((row) => within(row.created_at))
   const movements = rowsOf(rows, 'cash_movements').filter((row) => within(row.created_at))
   const deposits = rowsOf(rows, 'session_deposits').filter((row) => within(row.created_at))
+  const withdrawals = rowsOf(rows, 'employee_product_withdrawals').filter((row) => within(row.created_at))
   const tabs = rowsOf(rows, 'table_tabs')
 
   const endedSessions = sessions.filter(
@@ -139,8 +153,9 @@ export function summarize(rows: SourceRow[], within: (value: unknown) => boolean
   const hallSalesValue = hallSales.reduce((sum, row) => sum + asNumber(row.total), 0)
   const salesPaid = sales.reduce((sum, row) => sum + asNumber(row.paid_amount), 0)
   const expenses = movements
-    .filter((row) => row.kind === 'out')
+    .filter((row) => row.kind === 'out' || row.kind === 'withdraw')
     .reduce((sum, row) => sum + asNumber(row.amount), 0)
+    + withdrawals.reduce((sum, row) => sum + asNumber(row.total), 0)
 
   return {
     hallValue: roundMoney(hallValue),
@@ -311,8 +326,12 @@ export function shiftLedger(rows: SourceRow[]): ShiftLedger[] {
   for (const movement of rowsOf(rows, 'cash_movements')) {
     const shiftId = String(movement.shift_id ?? '')
     if (!shiftId) continue
-    if (movement.kind === 'out') add(expenses, shiftId, asNumber(movement.amount))
+    if (movement.kind === 'out' || movement.kind === 'withdraw') add(expenses, shiftId, asNumber(movement.amount))
     else if (SHIFT_CASH_IN_KINDS.has(String(movement.kind))) add(collected, shiftId, asNumber(movement.amount))
+  }
+  for (const withdrawal of rowsOf(rows, 'employee_product_withdrawals')) {
+    const shiftId = String(withdrawal.shift_id ?? '')
+    if (shiftId) add(expenses, shiftId, asNumber(withdrawal.total))
   }
   for (const deposit of rowsOf(rows, 'session_deposits')) {
     const shiftId = sessionShift.get(String(deposit.session_id))

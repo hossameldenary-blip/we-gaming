@@ -213,6 +213,21 @@ def apply_start(db: Database, session, when: datetime, user, action: str) -> int
     return int((old - when).total_seconds())
 
 
+def schedule_start(device_id: int, when: datetime, user=None) -> None:
+    """يخلي أول ``Database.start_session`` على الجهاز يبدأ الساعة ``when``.
+
+    نفس المسار اللي «تحديد وقت البداية» في شاشة بدء الحجز بيمشي فيه: القيمة
+    بتتقرأ جوه الـ wrapper وتتطبق على الجلسة اللي لسه اتفتحت.
+    """
+    _pending[int(device_id)] = when
+    _pending_user[int(device_id)] = user
+
+
+def cancel_start(device_id: int) -> None:
+    _pending.pop(int(device_id), None)
+    _pending_user.pop(int(device_id), None)
+
+
 def user_of(widget):
     node = widget
     while node is not None:

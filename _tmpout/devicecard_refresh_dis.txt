@@ -1,0 +1,530 @@
+1230            RESUME                   0
+
+1231            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR                0 (db)
+                LOAD_ATTR                3 (get_device + NULL|self)
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR                4 (device_id)
+                CALL                     1
+                STORE_FAST               1 (device)
+
+1232            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR                0 (db)
+                LOAD_ATTR                7 (get_open_session + NULL|self)
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR                4 (device_id)
+                CALL                     1
+                STORE_FAST               2 (session)
+
+1233            LOAD_GLOBAL              9 (str + NULL)
+                LOAD_FAST_BORROW         1 (device)
+                LOAD_CONST               0 ('category')
+                BINARY_OP               26 ([])
+                CALL                     1
+                LOAD_FAST_BORROW         0 (self)
+                STORE_ATTR               5 (device_category)
+
+1234            LOAD_GLOBAL             13 (int + NULL)
+                LOAD_FAST_BORROW         1 (device)
+                LOAD_CONST               1 ('maintenance')
+                BINARY_OP               26 ([])
+                CALL                     1
+                LOAD_SMALL_INT           1
+                COMPARE_OP              72 (==)
+                STORE_FAST               3 (maintenance)
+
+1235            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               14 (name_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_FAST_BORROW         1 (device)
+                LOAD_CONST               2 ('name')
+                BINARY_OP               26 ([])
+                CALL                     1
+                POP_TOP
+
+1236            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               18 (icon_tile)
+                LOAD_ATTR               21 (setPixmap + NULL|self)
+                LOAD_GLOBAL             23 (device_icon + NULL)
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               10 (device_category)
+                LOAD_CONST               3 ('#9fc3ff')
+                LOAD_SMALL_INT          24
+                CALL                     3
+                LOAD_ATTR               25 (pixmap + NULL|self)
+                LOAD_SMALL_INT          24
+                LOAD_SMALL_INT          24
+                CALL                     2
+                CALL                     1
+                POP_TOP
+
+1237            LOAD_GLOBAL             27 (dict + NULL)
+                LOAD_GLOBAL             28 (DEVICE_CATEGORIES)
+                CALL                     1
+                STORE_FAST               4 (category_labels)
+
+1238            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               30 (category_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_FAST_BORROW         4 (category_labels)
+                LOAD_ATTR               33 (get + NULL|self)
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               10 (device_category)
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               10 (device_category)
+                LOAD_ATTR               35 (upper + NULL|self)
+                CALL                     0
+                CALL                     2
+                CALL                     1
+                POP_TOP
+
+1239            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               36 (rate_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_GLOBAL             39 (money + NULL)
+                LOAD_FAST_BORROW         1 (device)
+                LOAD_CONST               4 ('hourly_rate')
+                BINARY_OP               26 ([])
+                CALL                     1
+                FORMAT_SIMPLE
+                LOAD_CONST               5 (' / ساعة')
+                BUILD_STRING             2
+                CALL                     1
+                POP_TOP
+
+1241            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR                0 (db)
+                LOAD_ATTR               41 (get_open_device_tab + NULL|self)
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR                4 (device_id)
+                CALL                     1
+                STORE_FAST               5 (tab)
+
+1242            LOAD_FAST_BORROW         5 (tab)
+                POP_JUMP_IF_NONE        44 (to L1)
+                NOT_TAKEN
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR                0 (db)
+                LOAD_ATTR               43 (device_tab_total + NULL|self)
+                LOAD_GLOBAL             13 (int + NULL)
+                LOAD_FAST_BORROW         5 (tab)
+                LOAD_CONST               6 ('id')
+                BINARY_OP               26 ([])
+                CALL                     1
+                CALL                     1
+                JUMP_FORWARD             1 (to L2)
+        L1:     LOAD_CONST               7 (0.0)
+        L2:     STORE_FAST               6 (tab_total)
+
+1243            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               44 (orders_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_CONST               8 ('الطلبات: ')
+                LOAD_GLOBAL             39 (money + NULL)
+                LOAD_FAST_BORROW         6 (tab_total)
+                CALL                     1
+                FORMAT_SIMPLE
+                BUILD_STRING             2
+                CALL                     1
+                POP_TOP
+
+1244            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               46 (time_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_CONST               9 ('00:00:00')
+                CALL                     1
+                POP_TOP
+
+1245            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               46 (time_label)
+                LOAD_ATTR               49 (setToolTip + NULL|self)
+                LOAD_COMMON_CONSTANT     8 ('')
+                CALL                     1
+                POP_TOP
+
+1246            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               50 (charge_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_CONST              10 ('التكلفة: ')
+                LOAD_GLOBAL             39 (money + NULL)
+                LOAD_SMALL_INT           0
+                CALL                     1
+                FORMAT_SIMPLE
+                BUILD_STRING             2
+                CALL                     1
+                POP_TOP
+
+1247            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               52 (timer_panel)
+                LOAD_ATTR               55 (setVisible + NULL|self)
+                LOAD_COMMON_CONSTANT     9 (True)
+                CALL                     1
+                POP_TOP
+
+1248            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               46 (time_label)
+                LOAD_ATTR               55 (setVisible + NULL|self)
+                LOAD_COMMON_CONSTANT     9 (True)
+                CALL                     1
+                POP_TOP
+
+1249            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               50 (charge_label)
+                LOAD_ATTR               55 (setVisible + NULL|self)
+                LOAD_COMMON_CONSTANT     9 (True)
+                CALL                     1
+                POP_TOP
+
+1250            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               44 (orders_label)
+                LOAD_ATTR               55 (setVisible + NULL|self)
+                LOAD_COMMON_CONSTANT     9 (True)
+                CALL                     1
+                POP_TOP
+
+1252            LOAD_FAST_BORROW         3 (maintenance)
+                TO_BOOL
+                POP_JUMP_IF_FALSE      152 (to L3)
+                NOT_TAKEN
+
+1253            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               56 (status_pill)
+                LOAD_ATTR               59 (set_status + NULL|self)
+                LOAD_CONST               1 ('maintenance')
+                LOAD_CONST              11 ('صيانة')
+                CALL                     2
+                POP_TOP
+
+1254            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               61 (setProperty + NULL|self)
+                LOAD_CONST              12 ('deviceStatus')
+                LOAD_CONST               1 ('maintenance')
+                CALL                     2
+                POP_TOP
+
+1255            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               65 (setEnabled + NULL|self)
+                LOAD_COMMON_CONSTANT    10 (False)
+                CALL                     1
+                POP_TOP
+
+1256            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_CONST              11 ('صيانة')
+                CALL                     1
+                POP_TOP
+
+1257            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               61 (setProperty + NULL|self)
+                LOAD_CONST              13 ('kind')
+                LOAD_CONST              14 ('ghost')
+                CALL                     2
+                POP_TOP
+
+1258            LOAD_GLOBAL             67 (polish + NULL)
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                CALL                     1
+                POP_TOP
+                EXTENDED_ARG             3
+                JUMP_FORWARD           874 (to L11)
+
+1259    L3:     LOAD_FAST_BORROW         2 (session)
+                POP_JUMP_IF_NOT_NONE   152 (to L4)
+                NOT_TAKEN
+
+1260            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               56 (status_pill)
+                LOAD_ATTR               59 (set_status + NULL|self)
+                LOAD_CONST              15 ('available')
+                LOAD_CONST              16 ('متاح')
+                CALL                     2
+                POP_TOP
+
+1261            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               61 (setProperty + NULL|self)
+                LOAD_CONST              12 ('deviceStatus')
+                LOAD_CONST              15 ('available')
+                CALL                     2
+                POP_TOP
+
+1262            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               65 (setEnabled + NULL|self)
+                LOAD_COMMON_CONSTANT     9 (True)
+                CALL                     1
+                POP_TOP
+
+1263            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_CONST              17 ('بدء')
+                CALL                     1
+                POP_TOP
+
+1264            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               61 (setProperty + NULL|self)
+                LOAD_CONST              13 ('kind')
+                LOAD_CONST              18 ('success')
+                CALL                     2
+                POP_TOP
+
+1265            LOAD_GLOBAL             67 (polish + NULL)
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                CALL                     1
+                POP_TOP
+                EXTENDED_ARG             2
+                JUMP_FORWARD           719 (to L11)
+
+1267    L4:     LOAD_GLOBAL             69 (elapsed_seconds + NULL)
+                LOAD_FAST_BORROW         2 (session)
+                CALL                     1
+                STORE_FAST               7 (seconds)
+
+1268            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR                0 (db)
+                LOAD_ATTR               71 (session_deposits_total + NULL|self)
+                LOAD_GLOBAL             13 (int + NULL)
+                LOAD_FAST_BORROW         2 (session)
+                LOAD_CONST               6 ('id')
+                BINARY_OP               26 ([])
+                CALL                     1
+                CALL                     1
+                STORE_FAST               8 (deposit_total)
+
+1269            LOAD_GLOBAL             73 (session_charge + NULL)
+
+1270            LOAD_FAST_BORROW         7 (seconds)
+
+1271            LOAD_FAST_BORROW         2 (session)
+                LOAD_CONST               4 ('hourly_rate')
+                BINARY_OP               26 ([])
+
+1272            LOAD_FAST_BORROW         2 (session)
+                LOAD_CONST              19 ('booking_type')
+                BINARY_OP               26 ([])
+
+1273            LOAD_FAST_BORROW         2 (session)
+                LOAD_CONST              20 ('fixed_charge')
+                BINARY_OP               26 ([])
+
+1269            CALL                     4
+                STORE_FAST               9 (charge)
+
+1275            LOAD_FAST_BORROW         2 (session)
+                LOAD_CONST              19 ('booking_type')
+                BINARY_OP               26 ([])
+                LOAD_CONST              21 ('per_visit')
+                COMPARE_OP              88 (bool(==))
+                POP_JUMP_IF_FALSE       48 (to L5)
+                NOT_TAKEN
+
+1276            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               36 (rate_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+
+1277            LOAD_GLOBAL             39 (money + NULL)
+                LOAD_FAST_BORROW         2 (session)
+                LOAD_CONST              20 ('fixed_charge')
+                BINARY_OP               26 ([])
+                CALL                     1
+                FORMAT_SIMPLE
+                LOAD_CONST              22 (' / حجز')
+                BUILD_STRING             2
+
+1276            CALL                     1
+                POP_TOP
+                JUMP_FORWARD            46 (to L6)
+
+1280    L5:     LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               36 (rate_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+
+1281            LOAD_GLOBAL             39 (money + NULL)
+                LOAD_FAST_BORROW         2 (session)
+                LOAD_CONST               4 ('hourly_rate')
+                BINARY_OP               26 ([])
+                CALL                     1
+                FORMAT_SIMPLE
+                LOAD_CONST               5 (' / ساعة')
+                BUILD_STRING             2
+
+1280            CALL                     1
+                POP_TOP
+
+1283    L6:     LOAD_FAST_BORROW         2 (session)
+                LOAD_CONST              23 ('duration_seconds')
+                BINARY_OP               26 ([])
+                STORE_FAST              10 (duration)
+
+1284            LOAD_FAST_BORROW        10 (duration)
+                POP_JUMP_IF_NOT_NONE    38 (to L7)
+                NOT_TAKEN
+
+1285            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               46 (time_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_GLOBAL             75 (format_duration + NULL)
+                LOAD_FAST_BORROW         7 (seconds)
+                CALL                     1
+                CALL                     1
+                POP_TOP
+                JUMP_FORWARD            91 (to L8)
+
+1287    L7:     LOAD_GLOBAL             77 (max + NULL)
+                LOAD_SMALL_INT           0
+                LOAD_GLOBAL             13 (int + NULL)
+                LOAD_FAST_BORROW        10 (duration)
+                CALL                     1
+                LOAD_FAST_BORROW         7 (seconds)
+                BINARY_OP               10 (-)
+                CALL                     2
+                STORE_FAST              11 (remaining)
+
+1288            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               46 (time_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_GLOBAL             75 (format_duration + NULL)
+                LOAD_FAST_BORROW        11 (remaining)
+                CALL                     1
+                CALL                     1
+                POP_TOP
+
+1289            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               46 (time_label)
+                LOAD_ATTR               49 (setToolTip + NULL|self)
+                LOAD_CONST              24 ('الوقت المتبقي')
+                CALL                     1
+                POP_TOP
+
+1290    L8:     LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               50 (charge_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_CONST              10 ('التكلفة: ')
+                LOAD_GLOBAL             39 (money + NULL)
+                LOAD_FAST_BORROW         9 (charge)
+                CALL                     1
+                FORMAT_SIMPLE
+                BUILD_STRING             2
+                CALL                     1
+                POP_TOP
+
+1291            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               44 (orders_label)
+                LOAD_ATTR               17 (setText + NULL|self)
+
+1292            LOAD_CONST               8 ('الطلبات: ')
+                LOAD_GLOBAL             39 (money + NULL)
+                LOAD_FAST_BORROW         6 (tab_total)
+                CALL                     1
+                FORMAT_SIMPLE
+                LOAD_CONST              25 (' • المقدم: ')
+                LOAD_GLOBAL             39 (money + NULL)
+                LOAD_FAST_BORROW         8 (deposit_total)
+                CALL                     1
+                FORMAT_SIMPLE
+                BUILD_STRING             4
+
+1291            CALL                     1
+                POP_TOP
+
+1294            LOAD_FAST_BORROW         2 (session)
+                LOAD_CONST              26 ('status')
+                BINARY_OP               26 ([])
+                LOAD_CONST              27 ('running')
+                COMPARE_OP              88 (bool(==))
+                POP_JUMP_IF_FALSE      130 (to L9)
+                NOT_TAKEN
+
+1295            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               56 (status_pill)
+                LOAD_ATTR               59 (set_status + NULL|self)
+                LOAD_CONST              27 ('running')
+                LOAD_CONST              28 ('تشغيل')
+                CALL                     2
+                POP_TOP
+
+1296            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               61 (setProperty + NULL|self)
+                LOAD_CONST              12 ('deviceStatus')
+                LOAD_CONST              27 ('running')
+                CALL                     2
+                POP_TOP
+
+1297            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               65 (setEnabled + NULL|self)
+                LOAD_COMMON_CONSTANT     9 (True)
+                CALL                     1
+                POP_TOP
+
+1298            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_CONST              29 ('إنهاء')
+                CALL                     1
+                POP_TOP
+
+1299            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               61 (setProperty + NULL|self)
+                LOAD_CONST              13 ('kind')
+                LOAD_CONST              30 ('danger')
+                CALL                     2
+                POP_TOP
+                JUMP_FORWARD           128 (to L10)
+
+1301    L9:     LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               56 (status_pill)
+                LOAD_ATTR               59 (set_status + NULL|self)
+                LOAD_CONST              31 ('paused')
+                LOAD_CONST              32 ('إيقاف مؤقت')
+                CALL                     2
+                POP_TOP
+
+1302            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               61 (setProperty + NULL|self)
+                LOAD_CONST              12 ('deviceStatus')
+                LOAD_CONST              31 ('paused')
+                CALL                     2
+                POP_TOP
+
+1303            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               65 (setEnabled + NULL|self)
+                LOAD_COMMON_CONSTANT     9 (True)
+                CALL                     1
+                POP_TOP
+
+1304            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               17 (setText + NULL|self)
+                LOAD_CONST              29 ('إنهاء')
+                CALL                     1
+                POP_TOP
+
+1305            LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                LOAD_ATTR               61 (setProperty + NULL|self)
+                LOAD_CONST              13 ('kind')
+                LOAD_CONST              30 ('danger')
+                CALL                     2
+                POP_TOP
+
+1306   L10:     LOAD_GLOBAL             67 (polish + NULL)
+                LOAD_FAST_BORROW         0 (self)
+                LOAD_ATTR               62 (primary_btn)
+                CALL                     1
+                POP_TOP
+
+1307   L11:     LOAD_GLOBAL             67 (polish + NULL)
+                LOAD_FAST_BORROW         0 (self)
+                CALL                     1
+                POP_TOP
+                LOAD_COMMON_CONSTANT     7 (None)
+                RETURN_VALUE

@@ -2,9 +2,11 @@ import { createClient, type Session, type SupabaseClient } from '@supabase/supab
 import { getMeta, saveIdentity, setMeta } from './localDb'
 import type { Identity } from './types'
 import { newId } from './utils.ts'
+import { APP_VERSION } from './version'
 
 const projectUrl = import.meta.env.VITE_SUPABASE_URL?.trim().replace(/\/+$/, '') ?? ''
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? ''
+const authStorage = typeof window !== 'undefined' ? window.localStorage : undefined
 
 export const supabase: SupabaseClient | null = projectUrl && publishableKey
   ? createClient(projectUrl, publishableKey, {
@@ -12,6 +14,8 @@ export const supabase: SupabaseClient | null = projectUrl && publishableKey
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,
+      // جلسة الدخول تتخزن في localStorage عشان تعيش بعد الريفريش وإعادة فتح الـ APK.
+      ...(authStorage ? { storage: authStorage } : {}),
     },
   })
   : null
@@ -83,9 +87,11 @@ function numericId(value: unknown): number | undefined {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
-export async function activateDevice(code: string): Promise<Identity> {
+export async function activateDevice(code: string, username = ''): Promise<Identity> {
   const normalizedCode = code.trim()
+  const normalizedName = username.trim()
   if (!normalizedCode) throw new Error('اكتب كود التفعيل.')
+  if (!normalizedName) throw new Error('اكتب اسم المستخدم.')
   if (!supabase) throw new Error('إعدادات Supabase غير مكتملة.')
 
   const savedIdentity = await getMeta<Identity>('identity')
@@ -99,7 +105,7 @@ export async function activateDevice(code: string): Promise<Identity> {
     p_code: normalizedCode,
     p_fingerprint: fingerprint,
     p_label: 'Android',
-    p_app_version: '2.5.7-beta',
+    p_app_version: APP_VERSION,
   }
   let response = await directRpc('activate_device', params)
   if (errorStatus(response.error) === 401) {
@@ -133,6 +139,7 @@ export async function activateDevice(code: string): Promise<Identity> {
     branch_name: typeof data.branch_name === 'string' ? data.branch_name : undefined,
     activation_code: normalizedCode,
     fingerprint,
+    username: normalizedName,
     ...(numericId(data.shift_id) ? { shift_id: numericId(data.shift_id) } : {}),
     ...(numericId(data.user_id) ? { user_id: numericId(data.user_id) } : {}),
   }
@@ -159,7 +166,7 @@ export async function callRpc<T = unknown>(
           p_code: code,
           p_fingerprint: await getMeta<string>('device_fingerprint') ?? newId(),
           p_label: 'Android',
-          p_app_version: '2.5.7-beta',
+          p_app_version: APP_VERSION,
         })
         if (!activation.error) {
           const currentIdentity = await getMeta<Identity>('identity')
@@ -171,7 +178,7 @@ export async function callRpc<T = unknown>(
             p_code: code,
             p_fingerprint: await getMeta<string>('device_fingerprint') ?? newId(),
             p_label: 'Android',
-            p_app_version: '2.5.7-beta',
+            p_app_version: APP_VERSION,
           })
           if (!secondActivation.error) response = await directRpc(name, args)
           else throw secondActivation.error

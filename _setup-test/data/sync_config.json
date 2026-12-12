@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "online": true,
+  "project_url": "",
+  "publishable_key": "",
+  "activation_code": "صثةلا-ةخلا-2026",
+  "device_label": "",
+  "branch_location": "سوهاج_الجمهوريه",
+  "interval_seconds": 120,
+  "timeout_seconds": 10,
+  "batch_size": 100
+}

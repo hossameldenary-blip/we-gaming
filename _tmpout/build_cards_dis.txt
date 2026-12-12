@@ -1,0 +1,76 @@
+1415           RESUME                   0
+
+1416           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR                0 (db)
+               LOAD_ATTR                3 (list_devices + NULL|self)
+               CALL                     0
+               STORE_FAST               1 (devices)
+
+1417           LOAD_GLOBAL              5 (enumerate + NULL)
+               LOAD_FAST_BORROW         1 (devices)
+               CALL                     1
+               GET_ITER                 0
+       L1:     FOR_ITER               233 (to L2)
+               UNPACK_SEQUENCE          2
+               STORE_FAST_STORE_FAST   35 (index, device)
+
+1418           LOAD_GLOBAL              7 (DeviceCard + NULL)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR                0 (db)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR                8 (user)
+               LOAD_FAST_BORROW_LOAD_FAST_BORROW 48 (device, self)
+               LOAD_ATTR               10 (dashboard_page)
+               CALL                     4
+               STORE_FAST               4 (card)
+
+1419           LOAD_FAST_BORROW         4 (card)
+               LOAD_ATTR               12 (clicked)
+               LOAD_ATTR               15 (connect + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               16 (_open_device)
+               CALL                     1
+               POP_TOP
+
+1420           LOAD_FAST_BORROW         4 (card)
+               LOAD_ATTR               18 (changed)
+               LOAD_ATTR               15 (connect + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               20 (sessions_changed)
+               LOAD_ATTR               22 (emit)
+               CALL                     1
+               POP_TOP
+
+1421           LOAD_FAST_BORROW         4 (card)
+               LOAD_ATTR               25 (setVisible + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               27 (_matches + NULL|self)
+               LOAD_FAST_BORROW         3 (device)
+               CALL                     1
+               CALL                     1
+               POP_TOP
+
+1422           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               28 (cards)
+               LOAD_ATTR               31 (append + NULL|self)
+               LOAD_FAST_BORROW         4 (card)
+               CALL                     1
+               POP_TOP
+
+1423           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               32 (grid)
+               LOAD_ATTR               35 (addWidget + NULL|self)
+               LOAD_FAST_BORROW_LOAD_FAST_BORROW 66 (card, index)
+               LOAD_SMALL_INT           2
+               BINARY_OP                2 (//)
+               LOAD_FAST_BORROW         2 (index)
+               LOAD_SMALL_INT           2
+               BINARY_OP                6 (%)
+               CALL                     3
+               POP_TOP
+               JUMP_BACKWARD          235 (to L1)
+
+1417   L2:     END_FOR
+               POP_ITER
+               LOAD_COMMON_CONSTANT     7 (None)
+               RETURN_VALUE

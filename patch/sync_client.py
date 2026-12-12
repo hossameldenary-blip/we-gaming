@@ -81,6 +81,9 @@ PLACEHOLDER_CODE = "ضع-كود-التفعيل-هنا"
 
 DEFAULT_CONFIG = {
     "enabled": False,
+    # مفتاح المزامنة اللي المستخدم بيشغّله ويطفيه من القائمة الجانبية.
+    # False = المزامنة متوقفة، والبرنامج بيفضل شغّال بدون إنترنت.
+    "online": True,
     "project_url": DEFAULT_PROJECT_URL,
     "publishable_key": DEFAULT_PUBLISHABLE_KEY,
     "activation_code": "",

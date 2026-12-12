@@ -23,6 +23,10 @@
 
 from __future__ import annotations
 
+from . import theme_constants
+
+from . import theme
+
 import sys
 from weakref import WeakSet
 
@@ -86,9 +90,9 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
 }
 """
 
-# هوامش/مسافات موحّدة لصفحات المحتوى (كانت 24,20 و14 في كل الصفحات)
-PAGE_MARGINS = (20, 14, 20, 14)
-PAGE_SPACING = 10
+# هوامش/مسافات موحّدة لصفحات المحتوى
+PAGE_MARGINS = (16, 16, 16, 16)
+PAGE_SPACING = 12
 # ``widgets.CategoryFilter`` بيحسب عدد الأعمدة من فتحة 104 بكسل للشرطة،
 # لكن القواعد العامة بتدي الشرطة ارتفاع 52 — آخر سطر بيطلع برّه الحاوية.
 CATEGORY_FILTER = "CategoryFilter"

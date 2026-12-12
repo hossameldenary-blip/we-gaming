@@ -30,6 +30,10 @@ the widget being dressed.
 
 from __future__ import annotations
 
+from . import theme_constants
+
+from . import theme
+
 import sys
 
 from PySide6.QtCore import QSize, Qt
@@ -49,21 +53,21 @@ MODULE_NAME = "roomui"
 
 # --- dashboard -----------------------------------------------------------
 # الكارت بقى 4 سطور بس: أيقونة + اسم + حالة / شارات / ساعة + فلوس / أزرار.
-CARD_HEIGHT = 158
-CARD_SPACING = 10
-CARD_MARGIN_H = 10
-CARD_MARGIN_V = 8
-CARD_BLOCK_SPACING = 5
-CARD_INNER_SPACING = 6
+CARD_HEIGHT = 192
+CARD_SPACING = 12
+CARD_MARGIN_H = 16
+CARD_MARGIN_V = 16
+CARD_BLOCK_SPACING = 6
+CARD_INNER_SPACING = 8
 CARD_ICON = 26
 CARD_TIMER_ICON = 20
-CARD_HEADER_HEIGHT = 20
-CARD_PILL_HEIGHT = 20
-CARD_CHIP_HEIGHT = 20
-CARD_TIMER_HEIGHT = 44
-CARD_META_HEIGHT = 15
+CARD_HEADER_HEIGHT = 24
+CARD_PILL_HEIGHT = 22
+CARD_CHIP_HEIGHT = 22
+CARD_TIMER_HEIGHT = 48
+CARD_META_HEIGHT = 17
 CARD_START_NAME = "RoomCardStart"
-CARD_BUTTON_HEIGHT = 30
+CARD_BUTTON_HEIGHT = 34
 # أقل عرض مريح للكارت: بيحدّد كام عمود اللي بيقعوا في العرض المتاح.
 # 312 ≈ الـ minimumSizeHint الفعلي لشريط الوقت (أيقونة + ساعة + تكلفة/طلبات)
 # + هامش الكارت، فالأعمدة بزيادة بس لما البيانات نفسها ليها مكان.
@@ -111,262 +115,264 @@ ACTION_GROUPS = (
 # السماوي هو لون اللمسة العامة (الـ hover والوقت) مش حالة بحد ذاته — البرنامج
 # ملوش حالة «محجوزة» أصلاً (مافيش جدول حجوزات في قاعدة البيانات).
 STATUS_EDGE = {
-    "available": "#22e07f",
-    "running": "#a78bfa",
-    "paused": "#fbbf24",
-    "maintenance": "#f43f5e",
+    "available": theme_constants.SUCCESS,
+    "running": theme_constants.ACCENT,
+    "paused": "#F59E0B",
+    "maintenance": theme_constants.DANGER,
 }
 STATUS_GLOW = {
-    "available": "#16a34a",
-    "running": "#7c3aed",
-    "paused": "#d97706",
-    "maintenance": "#dc2626",
+    "available": theme_constants.SUCCESS,
+    "running": theme_constants.ACCENT,
+    "paused": "#F59E0B",
+    "maintenance": theme_constants.DANGER,
 }
 
 CARD_QSS = """
+* {
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+}
 QFrame#GamingDeviceCard {
-    background: qlineargradient(x1:0, y1:0, x2:0.85, y2:1,
-        stop:0 rgba(30, 44, 88, 0.95),
-        stop:0.52 rgba(15, 23, 45, 0.96),
-        stop:1 rgba(41, 27, 74, 0.92));
-    border: 1px solid #2c3a63;
-    border-top: 1px solid rgba(150, 186, 255, 0.34);
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
     border-radius: 14px;
 }
 QFrame#GamingDeviceCard:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0.85, y2:1,
-        stop:0 rgba(38, 56, 108, 0.97),
-        stop:0.52 rgba(19, 30, 58, 0.97),
-        stop:1 rgba(52, 34, 92, 0.95));
-    border: 1px solid #22d3ee;
-    border-top: 1px solid rgba(180, 236, 255, 0.55);
+    background-color: #202640;
+    border: 1px solid #6C5CE7;
 }
-QFrame#GamingDeviceCard[deviceStatus="available"] { border-right: 3px solid #22e07f; }
-QFrame#GamingDeviceCard[deviceStatus="running"] { border-right: 3px solid #a78bfa; }
-QFrame#GamingDeviceCard[deviceStatus="paused"] { border-right: 3px solid #fbbf24; }
-QFrame#GamingDeviceCard[deviceStatus="maintenance"] { border-right: 3px solid #f43f5e; }
-QLabel { background-color: transparent; border: none; }
+QFrame#GamingDeviceCard[deviceStatus="available"] { border-right: 3px solid #22C55E; }
+QFrame#GamingDeviceCard[deviceStatus="running"] { border-right: 3px solid #6C5CE7; }
+QFrame#GamingDeviceCard[deviceStatus="paused"] { border-right: 3px solid #F59E0B; }
+QFrame#GamingDeviceCard[deviceStatus="maintenance"] { border-right: 3px solid #EF4444; }
+QLabel { background-color: transparent; border: none; font-size: 13px; }
+QLabel#RoomCardArt { background-color: transparent; border: none; }
 QLabel#DeviceIconTile {
-    background-color: rgba(34, 211, 238, 0.10);
-    border: 1px solid #2f4573; border-radius: 9px;
-}
-QLabel#DeviceName { color: #f2f7ff; font-size: 14px; font-weight: 800; }
-QLabel#DeviceRoom { color: #8aa4c8; font-size: 11px; }
-QLabel#DeviceCategory, QLabel#DeviceRate, QLabel#DevicePlayers {
-    background-color: rgba(59, 130, 246, 0.13);
-    border: 1px solid #2f4573;
-    border-radius: 7px;
-    color: #b3c8ea;
-    font-size: 11px;
-    font-weight: 700;
-    padding: 0 7px;
-}
-QLabel#StatusPill {
-    border-radius: 7px;
-    padding: 1px 8px;
-    font-size: 11px;
-    font-weight: 800;
-}
-QLabel#StatusPill[kind="available"] {
-    color: #6ff5b4; background-color: rgba(34, 224, 127, 0.14);
-    border: 1px solid #24a365;
-}
-QLabel#StatusPill[kind="running"] {
-    color: #cbb4ff; background-color: rgba(167, 139, 250, 0.16);
-    border: 1px solid #6d54c4;
-}
-QLabel#StatusPill[kind="paused"] {
-    color: #ffdd9b; background-color: rgba(251, 191, 36, 0.14);
-    border: 1px solid #b8862c;
-}
-QLabel#StatusPill[kind="maintenance"] {
-    color: #ffb0ba; background-color: rgba(244, 63, 94, 0.15);
-    border: 1px solid #b8455c;
-}
-QFrame#DeviceTimerPanel {
-    background-color: rgba(7, 15, 32, 0.82);
-    border: 1px solid #24365c;
+    background-color: rgba(108, 92, 231, 0.16);
+    border: 1px solid rgba(108, 92, 231, 0.40);
     border-radius: 10px;
 }
-QLabel#DeviceTime {
-    color: #67e8f9;
-    font-family: "Consolas", "Cascadia Mono", monospace;
-    font-size: 17px;
-    font-weight: 700;
-    letter-spacing: 1px;
-}
-QLabel#DeviceCharge { color: #d6e4fb; font-size: 11px; }
-QLabel#DeviceOrders { color: #8aa4c8; font-size: 11px; }
-QLabel#RoomCardStart { color: #7f93b6; font-size: 10px; font-weight: 700; }
-QPushButton {
-    min-height: 0px;
-    max-height: 30px;
+QLabel#DeviceName { color: #F8FAFC; font-size: 15px; font-weight: 700; }
+QLabel#DeviceRoom { color: #9AA3BD; font-size: 13px; }
+QLabel#DeviceCategory, QLabel#DeviceRate, QLabel#DevicePlayers {
+    background-color: rgba(108, 92, 231, 0.14);
+    border: 1px solid #2A3150;
     border-radius: 8px;
-    font-size: 11px;
-    font-weight: 800;
+    color: #E2E8F0;
+    font-size: 13px;
+    font-weight: 700;
     padding: 0 8px;
 }
+QLabel#StatusPill {
+    border-radius: 8px;
+    padding: 1px 8px;
+    font-size: 13px;
+    font-weight: 700;
+}
+QLabel#StatusPill[kind="available"] {
+    color: #86EFAC; background-color: rgba(34, 197, 94, 0.16);
+    border: 1px solid #22C55E;
+}
+QLabel#StatusPill[kind="running"] {
+    color: #D8D2FF; background-color: rgba(108, 92, 231, 0.18);
+    border: 1px solid #6C5CE7;
+}
+QLabel#StatusPill[kind="paused"] {
+    color: #FDE68A; background-color: rgba(245, 158, 11, 0.16);
+    border: 1px solid #F59E0B;
+}
+QLabel#StatusPill[kind="maintenance"] {
+    color: #FCA5A5; background-color: rgba(239, 68, 68, 0.16);
+    border: 1px solid #EF4444;
+}
+QFrame#DeviceTimerPanel {
+    background-color: #0F1220;
+    border: 1px solid #2A3150;
+    border-radius: 12px;
+}
+QLabel#DeviceTime {
+    color: #F8FAFC;
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+    font-size: 16px;
+    font-weight: 700;
+}
+QLabel#DeviceCharge { color: #F8FAFC; font-size: 13px; font-weight: 700; }
+QLabel#DeviceOrders { color: #9AA3BD; font-size: 13px; }
+QLabel#RoomCardStart { color: #9AA3BD; font-size: 13px; font-weight: 400; }
+QPushButton {
+    min-height: 34px;
+    max-height: 34px;
+    border-radius: 10px;
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+    font-size: 13px;
+    font-weight: 700;
+    padding: 0 10px;
+}
 QPushButton[kind="success"] {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 #21c463, stop:1 #12804a);
-    border: 1px solid #4ade80; color: #ffffff;
+    background-color: #22C55E;
+    border: 1px solid #22C55E;
+    color: #FFFFFF;
 }
 QPushButton[kind="success"]:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 #2fdc74, stop:1 #169457);
-    border-color: #86efac;
+    background-color: #16A34A;
+    border-color: #4ADE80;
 }
 QPushButton[kind="danger"] {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 #e3384f, stop:1 #9f1c30);
-    border: 1px solid #f87171; color: #ffffff;
+    background-color: #EF4444;
+    border: 1px solid #EF4444;
+    color: #FFFFFF;
 }
 QPushButton[kind="danger"]:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 #f04a60, stop:1 #b32438);
-    border-color: #fca5a5;
+    background-color: #DC2626;
+    border-color: #F87171;
+}
+QPushButton[kind="primary"] {
+    background-color: #6C5CE7;
+    border: 1px solid #6C5CE7;
+    color: #FFFFFF;
+}
+QPushButton[kind="primary"]:hover {
+    background-color: #7D6FF0;
+    border-color: #8B7DF2;
 }
 QPushButton[kind="ghost"] {
-    background-color: rgba(28, 44, 80, 0.85);
-    border: 1px solid #33477a; color: #cfe0fb;
+    background-color: #0F1220;
+    border: 1px solid #2A3150;
+    color: #E2E8F0;
 }
 QPushButton[kind="ghost"]:hover {
-    background-color: rgba(38, 60, 106, 0.95);
-    border-color: #22d3ee; color: #f2f7ff;
+    background-color: rgba(108, 92, 231, 0.16);
+    border-color: #6C5CE7;
+    color: #FFFFFF;
 }
 QPushButton:disabled {
-    background-color: #131f36; border-color: #233252; color: #5d6c88;
+    background-color: #14182B;
+    border-color: #242A44;
+    color: #5E6884;
 }
 """
 
 DASH_QSS = """
 QFrame#SessionSummaryCard {
-    background: qlineargradient(x1:0, y1:0, x2:0.9, y2:1,
-        stop:0 #101c38, stop:1 #0a1224);
-    border: 1px solid #24365c;
-    border-radius: 11px;
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
+    border-radius: 14px;
 }
-QLabel#SessionSummaryTitle { color: #8aa4c8; font-size: 10px; font-weight: 700; }
+QLabel#SessionSummaryTitle { color: #9AA3BD; font-size: 13px; font-weight: 400; }
 QLabel#SessionSummaryValue {
-    color: #eef4ff;
-    font-size: 13px;
-    font-weight: 800;
-    font-family: "Consolas", "Cascadia Mono", monospace;
+    color: #F8FAFC;
+    font-size: 15px;
+    font-weight: 700;
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
 }
 QPushButton[cat="true"] {
-    min-height: 28px;
-    max-height: 28px;
-    padding: 0 10px;
-    border-radius: 9px;
-    font-size: 11px;
+    min-height: 32px;
+    max-height: 32px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 13px;
     font-weight: 700;
 }
 """
 
-# Applied to the detail page itself, so it reaches the three cards and both
-# tables without touching any other screen.
 DETAIL_QSS = """
+* {
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+}
 QFrame#DeviceDetailCard {
-    background-color: #0d1a31;
-    border: 1px solid #223354;
-    border-radius: 16px;
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
+    border-radius: 14px;
 }
 QLabel#RoomSectionTitle {
-    color: #eef4ff;
-    font-size: 13px;
-    font-weight: 800;
+    color: #F8FAFC;
+    font-size: 15px;
+    font-weight: 700;
     padding-bottom: 2px;
 }
 QLabel#RoomActionCaption {
-    color: #f59e0b;
-    background-color: rgba(245, 158, 11, 0.10);
+    color: #6C5CE7;
+    background-color: rgba(108, 92, 231, 0.14);
     border: none;
-    border-right: 3px solid #f59e0b;
+    border-right: 3px solid #6C5CE7;
     border-radius: 8px;
-    padding: 1px 8px;
-    font-size: 11px;
-    font-weight: 800;
+    padding: 2px 8px;
+    font-size: 13px;
+    font-weight: 700;
 }
 QLabel#RoomInfoRow {
-    color: #cfe0fb;
-    font-size: 12px;
+    color: #E2E8F0;
+    font-size: 13px;
     padding: 0 2px;
 }
 QLabel#DeviceTime {
-    color: #eaf2ff;
-    background-color: #0b172e;
-    border: 1px solid #2b3d63;
+    color: #F8FAFC;
+    background-color: #0F1220;
+    border: 1px solid #2A3150;
     border-radius: 14px;
-    font-family: "Consolas", "Cascadia Mono", monospace;
-    font-size: 34px;
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+    font-size: 28px;
     font-weight: 700;
-    letter-spacing: 2px;
     padding: 6px 10px;
 }
 QTableWidget {
-    background-color: #0b172e;
-    alternate-background-color: #0e1c33;
-    border: 1px solid #1f2f52;
-    border-radius: 12px;
+    background-color: #0F1220;
+    alternate-background-color: #151A2E;
+    border: 1px solid #2A3150;
+    border-radius: 14px;
     gridline-color: transparent;
-    color: #dbe7fa;
-    font-size: 12px;
+    color: #F8FAFC;
+    font-size: 13px;
 }
-QTableWidget::item { padding: 3px 8px; border: none; }
-QTableWidget::item:selected { background-color: #14305e; color: #eef4ff; }
+QTableWidget::item { padding: 4px 8px; border: none; }
+QTableWidget::item:selected { background-color: rgba(108, 92, 231, 0.28); color: #F8FAFC; }
 QHeaderView::section {
-    background-color: #101f3a;
+    background-color: #151A2E;
     border: none;
-    border-bottom: 1px solid #1f2f52;
-    padding: 3px 8px;
-    color: #8ec5ff;
-    font-size: 11px;
-    font-weight: 800;
+    border-bottom: 1px solid #2A3150;
+    padding: 5px 8px;
+    color: #9AA3BD;
+    font-size: 13px;
+    font-weight: 700;
 }
 QTableWidget QPushButton {
-    min-height: 24px;
-    max-height: 26px;
+    min-height: 28px;
+    max-height: 30px;
     padding: 0 10px;
     border-radius: 8px;
-    font-size: 11px;
-    font-weight: 800;
+    font-size: 13px;
+    font-weight: 700;
 }
 """
 
-# The theme's own padding gives an action button a 56px minimumSizeHint, and the
-# app stylesheet carries QPushButton{min-height:40px} which beats
-# setMaximumHeight — so this sheet has to cancel the min-height as well, else
-# ACTION_BUTTON_HEIGHT never applies and the column overflows the page.
 ACTION_QSS = """
 QPushButton {
     min-height: 0px;
     padding-top: 2px;
     padding-bottom: 2px;
     border-radius: 10px;
-    font-size: 12px;
-    font-weight: 800;
+    font-size: 13px;
+    font-weight: 700;
 }
 """
 
-# The app's own primary palette (#2457df / #60a5fa from hossgaming.theme), just
-# with a heavier border and weight so the correction reads as a separate action.
 ACCENT_QSS = """
 QPushButton#SessionTimeEdit {
     min-height: 0px;
-    background-color: #2457df;
-    border: 2px solid #60a5fa;
-    border-radius: 11px;
+    background-color: #6C5CE7;
+    border: 1px solid #6C5CE7;
+    border-radius: 10px;
     color: #ffffff;
-    font-weight: 800;
+    font-size: 13px;
+    font-weight: 700;
     padding-top: 4px;
     padding-bottom: 4px;
 }
-QPushButton#SessionTimeEdit:hover { background-color: #4338ca; }
-QPushButton#SessionTimeEdit:pressed { background-color: #1d44b8; }
+QPushButton#SessionTimeEdit:hover { background-color: #7D6FF0; }
+QPushButton#SessionTimeEdit:pressed { background-color: #5848D6; }
 QPushButton#SessionTimeEdit:disabled {
-    background-color: #1a2440;
-    border-color: #2b3550;
-    color: #6d7a94;
+    background-color: #1E213A;
+    border-color: #2E3454;
+    color: #6B7394;
 }
 """
 

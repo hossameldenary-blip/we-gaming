@@ -1,0 +1,49 @@
+co_names:
+__doc__
+__future__
+annotations
+sqlite3
+math
+json
+datetime
+pathlib
+Path
+typing
+Any
+Optional
+
+APP_NAME
+DEFAULT_CAFE_TABLES
+INITIAL_DEVICE_COUNT
+PRODUCT_CATEGORIES
+auth
+EMPLOYEE_PERMISSION_OPTIONS
+ROLE_EMPLOYEE
+ROLE_OWNER
+UserContext
+hash_password
+verify_password
+ISO_FORMAT
+DEVICE_CATEGORIES
+Exception
+DatabaseError
+now_iso
+parse_iso
+elapsed_seconds
+format_duration
+session_charge
+Database
+
+co_consts code names:
+FUNC DatabaseError
+FUNC __annotate__
+FUNC now_iso
+FUNC __annotate__
+FUNC parse_iso
+FUNC __annotate__
+FUNC elapsed_seconds
+FUNC __annotate__
+FUNC format_duration
+FUNC __annotate__
+FUNC session_charge
+FUNC Database

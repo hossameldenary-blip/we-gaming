@@ -1,0 +1,644 @@
+  --           COPY_FREE_VARS           1
+
+ 970           RESUME                   0
+
+ 971           LOAD_GLOBAL              0 (super)
+               LOAD_DEREF              12 (__class__)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_SUPER_ATTR          5 (__init__ + NULL|self)
+               LOAD_FAST_BORROW         4 (parent)
+               CALL                     1
+               POP_TOP
+
+ 972           LOAD_FAST_BORROW_LOAD_FAST_BORROW 16 (db, self)
+               STORE_ATTR               2 (db)
+
+ 973           LOAD_FAST_BORROW_LOAD_FAST_BORROW 32 (user, self)
+               STORE_ATTR               3 (user)
+
+ 974           LOAD_GLOBAL              9 (int + NULL)
+               LOAD_FAST_BORROW         3 (device)
+               LOAD_CONST               0 ('id')
+               BINARY_OP               26 ([])
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR               5 (device_id)
+
+ 975           LOAD_GLOBAL             13 (str + NULL)
+               LOAD_FAST_BORROW         3 (device)
+               LOAD_CONST               1 ('category')
+               BINARY_OP               26 ([])
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR               7 (device_category)
+
+ 976           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST               2 ('GamingDeviceCard')
+               CALL                     1
+               POP_TOP
+
+ 977           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               19 (setProperty + NULL|self)
+               LOAD_CONST               3 ('soundInteractive')
+               LOAD_COMMON_CONSTANT     9 (True)
+               CALL                     2
+               POP_TOP
+
+ 978           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               21 (setCursor + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               24 (PointingHandCursor)
+               CALL                     1
+               POP_TOP
+
+ 980           LOAD_GLOBAL             27 (QVBoxLayout + NULL)
+               LOAD_FAST_BORROW         0 (self)
+               CALL                     1
+               STORE_FAST               5 (layout)
+
+ 981           LOAD_FAST_BORROW         5 (layout)
+               LOAD_ATTR               29 (setContentsMargins + NULL|self)
+               LOAD_SMALL_INT          14
+               LOAD_SMALL_INT          13
+               LOAD_SMALL_INT          14
+               LOAD_SMALL_INT          13
+               CALL                     4
+               POP_TOP
+
+ 982           LOAD_FAST_BORROW         5 (layout)
+               LOAD_ATTR               31 (setSpacing + NULL|self)
+               LOAD_SMALL_INT           9
+               CALL                     1
+               POP_TOP
+
+ 984           LOAD_GLOBAL             33 (QHBoxLayout + NULL)
+               CALL                     0
+               STORE_FAST               6 (header)
+
+ 985           LOAD_FAST_BORROW         6 (header)
+               LOAD_ATTR               31 (setSpacing + NULL|self)
+               LOAD_SMALL_INT           9
+               CALL                     1
+               POP_TOP
+
+ 987           LOAD_GLOBAL             35 (QLabel + NULL)
+               CALL                     0
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              18 (icon_tile)
+
+ 988           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               36 (icon_tile)
+               LOAD_ATTR               39 (setFixedSize + NULL|self)
+               LOAD_SMALL_INT          36
+               LOAD_SMALL_INT          36
+               CALL                     2
+               POP_TOP
+
+ 989           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               36 (icon_tile)
+               LOAD_ATTR               41 (setAlignment + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               42 (AlignCenter)
+               CALL                     1
+               POP_TOP
+
+ 990           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               36 (icon_tile)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST               4 ('DeviceIconTile')
+               CALL                     1
+               POP_TOP
+
+ 991           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               36 (icon_tile)
+               LOAD_ATTR               45 (setPixmap + NULL|self)
+               LOAD_GLOBAL             47 (device_icon + NULL)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               14 (device_category)
+               LOAD_CONST               5 ('#9fc3ff')
+               LOAD_SMALL_INT          24
+               CALL                     3
+               LOAD_ATTR               49 (pixmap + NULL|self)
+               LOAD_SMALL_INT          24
+               LOAD_SMALL_INT          24
+               CALL                     2
+               CALL                     1
+               POP_TOP
+
+ 992           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               36 (icon_tile)
+               LOAD_ATTR               51 (setAttribute + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               52 (WA_TransparentForMouseEvents)
+               CALL                     1
+               POP_TOP
+
+ 994           LOAD_GLOBAL             27 (QVBoxLayout + NULL)
+               CALL                     0
+               STORE_FAST               7 (text_col)
+
+ 995           LOAD_FAST_BORROW         7 (text_col)
+               LOAD_ATTR               31 (setSpacing + NULL|self)
+               LOAD_SMALL_INT           4
+               CALL                     1
+               POP_TOP
+
+ 996           LOAD_GLOBAL             35 (QLabel + NULL)
+               LOAD_FAST_BORROW         3 (device)
+               LOAD_CONST               6 ('name')
+               BINARY_OP               26 ([])
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              27 (name_label)
+
+ 997           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               54 (name_label)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST               7 ('DeviceName')
+               CALL                     1
+               POP_TOP
+
+ 998           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               54 (name_label)
+               LOAD_ATTR               51 (setAttribute + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               52 (WA_TransparentForMouseEvents)
+               CALL                     1
+               POP_TOP
+
+ 999           LOAD_GLOBAL             35 (QLabel + NULL)
+               LOAD_CONST               8 ('الغرفة ')
+               LOAD_FAST_BORROW         3 (device)
+               LOAD_CONST               0 ('id')
+               BINARY_OP               26 ([])
+               FORMAT_SIMPLE
+               BUILD_STRING             2
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              28 (room_label)
+
+1000           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               56 (room_label)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST               9 ('DeviceRoom')
+               CALL                     1
+               POP_TOP
+
+1001           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               56 (room_label)
+               LOAD_ATTR               51 (setAttribute + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               52 (WA_TransparentForMouseEvents)
+               CALL                     1
+               POP_TOP
+
+1002           LOAD_FAST_BORROW         7 (text_col)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               54 (name_label)
+               CALL                     1
+               POP_TOP
+
+1003           LOAD_FAST_BORROW         7 (text_col)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               56 (room_label)
+               CALL                     1
+               POP_TOP
+
+1005           LOAD_GLOBAL             61 (StatusPill + NULL)
+               CALL                     0
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              31 (status_pill)
+
+1006           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               62 (status_pill)
+               LOAD_ATTR               51 (setAttribute + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               52 (WA_TransparentForMouseEvents)
+               CALL                     1
+               POP_TOP
+
+1008           LOAD_FAST_BORROW         6 (header)
+               LOAD_ATTR               65 (addLayout + NULL|self)
+               LOAD_FAST_BORROW         7 (text_col)
+               LOAD_SMALL_INT           1
+               CALL                     2
+               POP_TOP
+
+1009           LOAD_FAST_BORROW         6 (header)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               36 (icon_tile)
+               CALL                     1
+               POP_TOP
+
+1010           LOAD_FAST_BORROW         6 (header)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               62 (status_pill)
+               CALL                     1
+               POP_TOP
+
+1011           LOAD_FAST_BORROW         5 (layout)
+               LOAD_ATTR               65 (addLayout + NULL|self)
+               LOAD_FAST_BORROW         6 (header)
+               CALL                     1
+               POP_TOP
+
+1013           LOAD_GLOBAL             33 (QHBoxLayout + NULL)
+               CALL                     0
+               STORE_FAST               8 (meta_layout)
+
+1014           LOAD_FAST_BORROW         8 (meta_layout)
+               LOAD_ATTR               31 (setSpacing + NULL|self)
+               LOAD_SMALL_INT           6
+               CALL                     1
+               POP_TOP
+
+1015           LOAD_GLOBAL             35 (QLabel + NULL)
+               LOAD_COMMON_CONSTANT     8 ('')
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              33 (category_label)
+
+1016           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               66 (category_label)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST              10 ('DeviceCategory')
+               CALL                     1
+               POP_TOP
+
+1017           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               66 (category_label)
+               LOAD_ATTR               69 (setMinimumWidth + NULL|self)
+               LOAD_SMALL_INT          56
+               CALL                     1
+               POP_TOP
+
+1018           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               66 (category_label)
+               LOAD_ATTR               51 (setAttribute + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               52 (WA_TransparentForMouseEvents)
+               CALL                     1
+               POP_TOP
+
+1019           LOAD_FAST_BORROW         8 (meta_layout)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               66 (category_label)
+               CALL                     1
+               POP_TOP
+
+1020           LOAD_GLOBAL             35 (QLabel + NULL)
+               LOAD_COMMON_CONSTANT     8 ('')
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              35 (rate_label)
+
+1021           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               70 (rate_label)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST              11 ('DeviceRate')
+               CALL                     1
+               POP_TOP
+
+1022           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               70 (rate_label)
+               LOAD_ATTR               69 (setMinimumWidth + NULL|self)
+               LOAD_SMALL_INT         110
+               CALL                     1
+               POP_TOP
+
+1023           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               70 (rate_label)
+               LOAD_ATTR               41 (setAlignment + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               42 (AlignCenter)
+               CALL                     1
+               POP_TOP
+
+1024           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               70 (rate_label)
+               LOAD_ATTR               51 (setAttribute + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               52 (WA_TransparentForMouseEvents)
+               CALL                     1
+               POP_TOP
+
+1025           LOAD_FAST_BORROW         8 (meta_layout)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               70 (rate_label)
+               CALL                     1
+               POP_TOP
+
+1026           LOAD_FAST_BORROW         8 (meta_layout)
+               LOAD_ATTR               73 (addStretch + NULL|self)
+               CALL                     0
+               POP_TOP
+
+1027           LOAD_FAST_BORROW         5 (layout)
+               LOAD_ATTR               65 (addLayout + NULL|self)
+               LOAD_FAST_BORROW         8 (meta_layout)
+               CALL                     1
+               POP_TOP
+
+1029           LOAD_GLOBAL             75 (QFrame + NULL)
+               CALL                     0
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              38 (timer_panel)
+
+1030           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               76 (timer_panel)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST              12 ('DeviceTimerPanel')
+               CALL                     1
+               POP_TOP
+
+1031           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               76 (timer_panel)
+               LOAD_ATTR               79 (setMinimumHeight + NULL|self)
+               LOAD_SMALL_INT          72
+               CALL                     1
+               POP_TOP
+
+1032           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               76 (timer_panel)
+               LOAD_ATTR               81 (setMaximumHeight + NULL|self)
+               LOAD_SMALL_INT          78
+               CALL                     1
+               POP_TOP
+
+1033           LOAD_GLOBAL             27 (QVBoxLayout + NULL)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               76 (timer_panel)
+               CALL                     1
+               STORE_FAST               9 (timer_layout)
+
+1034           LOAD_FAST_BORROW         9 (timer_layout)
+               LOAD_ATTR               29 (setContentsMargins + NULL|self)
+               LOAD_SMALL_INT          10
+               LOAD_SMALL_INT           6
+               LOAD_SMALL_INT          10
+               LOAD_SMALL_INT           6
+               CALL                     4
+               POP_TOP
+
+1035           LOAD_FAST_BORROW         9 (timer_layout)
+               LOAD_ATTR               31 (setSpacing + NULL|self)
+               LOAD_SMALL_INT           2
+               CALL                     1
+               POP_TOP
+
+1036           LOAD_GLOBAL             35 (QLabel + NULL)
+               LOAD_COMMON_CONSTANT     8 ('')
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              41 (time_label)
+
+1037           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               82 (time_label)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST              13 ('DeviceTime')
+               CALL                     1
+               POP_TOP
+
+1038           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               82 (time_label)
+               LOAD_ATTR               41 (setAlignment + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               42 (AlignCenter)
+               CALL                     1
+               POP_TOP
+
+1039           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               82 (time_label)
+               LOAD_ATTR               51 (setAttribute + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               52 (WA_TransparentForMouseEvents)
+               CALL                     1
+               POP_TOP
+
+1040           LOAD_FAST_BORROW         9 (timer_layout)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               82 (time_label)
+               CALL                     1
+               POP_TOP
+
+1042           LOAD_GLOBAL             33 (QHBoxLayout + NULL)
+               CALL                     0
+               STORE_FAST              10 (details_layout)
+
+1043           LOAD_FAST_BORROW        10 (details_layout)
+               LOAD_ATTR               31 (setSpacing + NULL|self)
+               LOAD_SMALL_INT           8
+               CALL                     1
+               POP_TOP
+
+1044           LOAD_GLOBAL             35 (QLabel + NULL)
+               LOAD_COMMON_CONSTANT     8 ('')
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              42 (charge_label)
+
+1045           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               84 (charge_label)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST              14 ('DeviceCharge')
+               CALL                     1
+               POP_TOP
+
+1046           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               84 (charge_label)
+               LOAD_ATTR               41 (setAlignment + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               42 (AlignCenter)
+               CALL                     1
+               POP_TOP
+
+1047           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               84 (charge_label)
+               LOAD_ATTR               51 (setAttribute + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               52 (WA_TransparentForMouseEvents)
+               CALL                     1
+               POP_TOP
+
+1048           LOAD_GLOBAL             35 (QLabel + NULL)
+               LOAD_COMMON_CONSTANT     8 ('')
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              43 (orders_label)
+
+1049           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               86 (orders_label)
+               LOAD_ATTR               17 (setObjectName + NULL|self)
+               LOAD_CONST              15 ('DeviceOrders')
+               CALL                     1
+               POP_TOP
+
+1050           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               86 (orders_label)
+               LOAD_ATTR               41 (setAlignment + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               42 (AlignCenter)
+               CALL                     1
+               POP_TOP
+
+1051           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               86 (orders_label)
+               LOAD_ATTR               51 (setAttribute + NULL|self)
+               LOAD_GLOBAL             22 (Qt)
+               LOAD_ATTR               52 (WA_TransparentForMouseEvents)
+               CALL                     1
+               POP_TOP
+
+1052           LOAD_FAST_BORROW        10 (details_layout)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               84 (charge_label)
+               CALL                     1
+               POP_TOP
+
+1053           LOAD_FAST_BORROW        10 (details_layout)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               86 (orders_label)
+               CALL                     1
+               POP_TOP
+
+1054           LOAD_FAST_BORROW         9 (timer_layout)
+               LOAD_ATTR               65 (addLayout + NULL|self)
+               LOAD_FAST_BORROW        10 (details_layout)
+               CALL                     1
+               POP_TOP
+
+1055           LOAD_FAST_BORROW         5 (layout)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               76 (timer_panel)
+               CALL                     1
+               POP_TOP
+
+1057           LOAD_GLOBAL             33 (QHBoxLayout + NULL)
+               CALL                     0
+               STORE_FAST              11 (footer)
+
+1058           LOAD_FAST_BORROW        11 (footer)
+               LOAD_ATTR               31 (setSpacing + NULL|self)
+               LOAD_SMALL_INT           7
+               CALL                     1
+               POP_TOP
+
+1059           LOAD_GLOBAL             89 (QPushButton + NULL)
+               LOAD_CONST              16 ('بدء')
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              45 (primary_btn)
+
+1060           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               90 (primary_btn)
+               LOAD_ATTR               19 (setProperty + NULL|self)
+               LOAD_CONST              17 ('kind')
+               LOAD_CONST              18 ('success')
+               CALL                     2
+               POP_TOP
+
+1061           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               90 (primary_btn)
+               LOAD_ATTR               79 (setMinimumHeight + NULL|self)
+               LOAD_SMALL_INT          40
+               CALL                     1
+               POP_TOP
+
+1062           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               90 (primary_btn)
+               LOAD_ATTR               81 (setMaximumHeight + NULL|self)
+               LOAD_SMALL_INT          46
+               CALL                     1
+               POP_TOP
+
+1063           LOAD_GLOBAL             89 (QPushButton + NULL)
+               LOAD_CONST              19 ('طلب +')
+               CALL                     1
+               LOAD_FAST_BORROW         0 (self)
+               STORE_ATTR              46 (add_order_btn)
+
+1064           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               92 (add_order_btn)
+               LOAD_ATTR               19 (setProperty + NULL|self)
+               LOAD_CONST              17 ('kind')
+               LOAD_CONST              20 ('ghost')
+               CALL                     2
+               POP_TOP
+
+1065           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               92 (add_order_btn)
+               LOAD_ATTR               79 (setMinimumHeight + NULL|self)
+               LOAD_SMALL_INT          40
+               CALL                     1
+               POP_TOP
+
+1066           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               92 (add_order_btn)
+               LOAD_ATTR               81 (setMaximumHeight + NULL|self)
+               LOAD_SMALL_INT          46
+               CALL                     1
+               POP_TOP
+
+1067           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               90 (primary_btn)
+               LOAD_ATTR               94 (clicked)
+               LOAD_ATTR               97 (connect + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               98 (_on_primary)
+               CALL                     1
+               POP_TOP
+
+1068           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               92 (add_order_btn)
+               LOAD_ATTR               94 (clicked)
+               LOAD_ATTR               97 (connect + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR              100 (_open_add_order)
+               CALL                     1
+               POP_TOP
+
+1069           LOAD_FAST_BORROW        11 (footer)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               90 (primary_btn)
+               LOAD_SMALL_INT           5
+               CALL                     2
+               POP_TOP
+
+1070           LOAD_FAST_BORROW        11 (footer)
+               LOAD_ATTR               59 (addWidget + NULL|self)
+               LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR               92 (add_order_btn)
+               LOAD_SMALL_INT           1
+               CALL                     2
+               POP_TOP
+
+1071           LOAD_FAST_BORROW         5 (layout)
+               LOAD_ATTR               65 (addLayout + NULL|self)
+               LOAD_FAST_BORROW        11 (footer)
+               CALL                     1
+               POP_TOP
+
+1072           LOAD_FAST_BORROW         5 (layout)
+               LOAD_ATTR               73 (addStretch + NULL|self)
+               LOAD_SMALL_INT           1
+               CALL                     1
+               POP_TOP
+
+1074           LOAD_FAST_BORROW         0 (self)
+               LOAD_ATTR              103 (refresh + NULL|self)
+               CALL                     0
+               POP_TOP
+               LOAD_COMMON_CONSTANT     7 (None)
+               RETURN_VALUE

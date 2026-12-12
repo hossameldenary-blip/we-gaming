@@ -16,6 +16,10 @@
 """
 from __future__ import annotations
 
+from . import theme_constants
+
+from . import theme
+
 import os
 import sys
 from pathlib import Path
@@ -44,47 +48,47 @@ MID_CARD = 300       # أقل من كده نرجع لقياس roomui من غير
 WIDE_PAGE = 1180     # عرض الشبكة اللي يدي عمودين
 MID_PAGE = 760       # عرض الشبكة اللي يدي تلات أعمدة
 
-CARD_HEIGHT_WIDE = 244
-CARD_HEIGHT_WIDE_MIN = 226
-CARD_HEIGHT_MID = 168
-CARD_RADIUS = 18
+CARD_HEIGHT_WIDE = 248
+CARD_HEIGHT_WIDE_MIN = 232
+CARD_HEIGHT_MID = 196
+CARD_RADIUS = 14
 ART_RADIUS = 12
-ART_PAD = 7
+ART_PAD = 8
 BAND_RATIO = 0.30
 BAND_MIN = 130
 BAND_MAX = 240
-BAND_GAP = 10
-MARGIN_H = 10
-MARGIN_V = 8
-ART_OPACITY_MID = 0.18
+BAND_GAP = 12
+MARGIN_H = 16
+MARGIN_V = 16
+ART_OPACITY_MID = 0.14
 
 # ارتفاعات roomui الأصلية — بنرجّعها لما الكثافة تنزل عن «واسع».
 TIER_HEIGHTS = {
     "wide": {
-        "DeviceName": 26, "DeviceRoom": 18,
+        "DeviceName": 26, "DeviceRoom": 20,
         "DeviceCategory": 24, "DeviceRate": 24, "DevicePlayers": 24,
-        "DeviceTime": 36, "DeviceCharge": 17, "DeviceOrders": 17,
-        "RoomCardStart": 16, "timer": 84, "button": 34,
+        "DeviceTime": 36, "DeviceCharge": 18, "DeviceOrders": 18,
+        "RoomCardStart": 18, "timer": 84, "button": 34,
     },
     "mid": {
-        "DeviceName": 20, "DeviceRoom": 20,
-        "DeviceCategory": 20, "DeviceRate": 20, "DevicePlayers": 20,
-        "DeviceTime": 24, "DeviceCharge": 15, "DeviceOrders": 15,
-        "RoomCardStart": 14, "timer": 44, "button": 30,
+        "DeviceName": 24, "DeviceRoom": 20,
+        "DeviceCategory": 22, "DeviceRate": 22, "DevicePlayers": 22,
+        "DeviceTime": 24, "DeviceCharge": 17, "DeviceOrders": 17,
+        "RoomCardStart": 17, "timer": 48, "button": 34,
     },
     "narrow": {
-        "DeviceName": 20, "DeviceRoom": 20,
-        "DeviceCategory": 20, "DeviceRate": 20, "DevicePlayers": 20,
-        "DeviceTime": 24, "DeviceCharge": 15, "DeviceOrders": 15,
-        "RoomCardStart": 14, "timer": 44, "button": 30,
+        "DeviceName": 24, "DeviceRoom": 20,
+        "DeviceCategory": 22, "DeviceRate": 22, "DevicePlayers": 22,
+        "DeviceTime": 24, "DeviceCharge": 17, "DeviceOrders": 17,
+        "RoomCardStart": 17, "timer": 48, "button": 34,
     },
 }
 
 STATUS_EDGE = {
-    "available": "#22e07f",
-    "running": "#a78bfa",
-    "paused": "#fbbf24",
-    "maintenance": "#f43f5e",
+    "available": theme_constants.SUCCESS,
+    "running": theme_constants.ACCENT,
+    "paused": "#F59E0B",
+    "maintenance": theme_constants.DANGER,
 }
 
 # أيقونتين جديدتين لعائلة أيقونات البرنامج (hossgaming.skin) — إضافة فقط،
@@ -98,41 +102,36 @@ EXTRA_ICONS = {
 }
 
 NEON_QSS = """
+* {
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
+}
 QFrame#GamingDeviceCard {
-    background: qlineargradient(x1:0, y1:0, x2:0.9, y2:1,
-        stop:0 rgba(19, 32, 66, 0.95),
-        stop:0.45 rgba(10, 18, 38, 0.96),
-        stop:1 rgba(35, 22, 70, 0.93));
-    border: 1px solid #2b3f6e;
-    border-top: 1px solid rgba(150, 190, 255, 0.32);
+    background-color: #1A1F35;
+    border: 1px solid #2A3150;
     border-radius: __RADIUS__px;
 }
 QFrame#GamingDeviceCard:hover {
-    background: qlineargradient(x1:0, y1:0, x2:0.9, y2:1,
-        stop:0 rgba(26, 44, 90, 0.97),
-        stop:0.45 rgba(13, 24, 52, 0.97),
-        stop:1 rgba(48, 31, 92, 0.95));
-    border: 1px solid #38bdf8;
-    border-top: 1px solid rgba(186, 230, 253, 0.58);
+    background-color: #202640;
+    border: 1px solid #6C5CE7;
 }
-QFrame#GamingDeviceCard[deviceStatus="available"] { border-right: 3px solid #22e07f; }
-QFrame#GamingDeviceCard[deviceStatus="running"] { border-right: 3px solid #a78bfa; }
-QFrame#GamingDeviceCard[deviceStatus="paused"] { border-right: 3px solid #fbbf24; }
-QFrame#GamingDeviceCard[deviceStatus="maintenance"] { border-right: 3px solid #f43f5e; }
-QLabel { background-color: transparent; border: none; }
+QFrame#GamingDeviceCard[deviceStatus="available"] { border-right: 3px solid #22C55E; }
+QFrame#GamingDeviceCard[deviceStatus="running"] { border-right: 3px solid #6C5CE7; }
+QFrame#GamingDeviceCard[deviceStatus="paused"] { border-right: 3px solid #F59E0B; }
+QFrame#GamingDeviceCard[deviceStatus="maintenance"] { border-right: 3px solid #EF4444; }
+QLabel { background-color: transparent; border: none; font-size: 13px; }
 QLabel#RoomCardArt { background-color: transparent; border: none; }
 QLabel#DeviceIconTile {
-    background-color: rgba(124, 58, 237, 0.18);
-    border: 1px solid #3d4486;
+    background-color: rgba(108, 92, 231, 0.16);
+    border: 1px solid rgba(108, 92, 231, 0.40);
     border-radius: 10px;
 }
-QLabel#DeviceName { color: #f4f8ff; font-size: __NAME_PX__px; font-weight: 800; }
-QLabel#DeviceRoom { color: #93a9cf; font-size: __ROOM_PX__px; font-weight: 600; }
+QLabel#DeviceName { color: #F8FAFC; font-size: __NAME_PX__px; font-weight: 700; }
+QLabel#DeviceRoom { color: #9AA3BD; font-size: __ROOM_PX__px; font-weight: 400; }
 QLabel#DeviceCategory, QLabel#DeviceRate, QLabel#DevicePlayers {
-    background-color: rgba(59, 130, 246, 0.15);
-    border: 1px solid #33487c;
+    background-color: rgba(108, 92, 231, 0.14);
+    border: 1px solid #2A3150;
     border-radius: 8px;
-    color: #c0d4f6;
+    color: #E2E8F0;
     font-size: __META_PX__px;
     font-weight: 700;
     padding: 0 8px;
@@ -141,87 +140,82 @@ QLabel#StatusPill {
     border-radius: 8px;
     padding: 1px 9px;
     font-size: __META_PX__px;
-    font-weight: 800;
+    font-weight: 700;
 }
 QLabel#StatusPill[kind="available"] {
-    color: #7dffc0; background-color: rgba(34, 224, 127, 0.16);
-    border: 1px solid #25b06c;
+    color: #86EFAC; background-color: rgba(34, 197, 94, 0.16);
+    border: 1px solid #22C55E;
 }
 QLabel#StatusPill[kind="running"] {
-    color: #d6c2ff; background-color: rgba(167, 139, 250, 0.18);
-    border: 1px solid #7a5cd6;
+    color: #D8D2FF; background-color: rgba(108, 92, 231, 0.18);
+    border: 1px solid #6C5CE7;
 }
 QLabel#StatusPill[kind="paused"] {
-    color: #ffe2a3; background-color: rgba(251, 191, 36, 0.16);
-    border: 1px solid #c48f2e;
+    color: #FDE68A; background-color: rgba(245, 158, 11, 0.16);
+    border: 1px solid #F59E0B;
 }
 QLabel#StatusPill[kind="maintenance"] {
-    color: #ffb7c1; background-color: rgba(244, 63, 94, 0.17);
-    border: 1px solid #c44b62;
+    color: #FCA5A5; background-color: rgba(239, 68, 68, 0.16);
+    border: 1px solid #EF4444;
 }
 QFrame#DeviceTimerPanel {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 rgba(8, 17, 36, 0.90),
-        stop:1 rgba(23, 15, 50, 0.88));
-    border: 1px solid #2d4f92;
+    background-color: #0F1220;
+    border: 1px solid #2A3150;
     border-radius: 12px;
 }
 QLabel#DeviceTime {
-    color: #7dd3fc;
-    font-family: "Consolas", "Cascadia Mono", monospace;
+    color: #F8FAFC;
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
     font-size: __TIME_PX__px;
     font-weight: 700;
     letter-spacing: __SPACE_PX__px;
 }
-QLabel#DeviceCharge { color: #e2ebff; font-size: __META_PX__px; font-weight: 700; }
-QLabel#DeviceOrders { color: #93a9cf; font-size: __META_PX__px; }
-QLabel#RoomCardStart { color: #8b9dc4; font-size: __SMALL_PX__px; font-weight: 700; }
+QLabel#DeviceCharge { color: #F8FAFC; font-size: __META_PX__px; font-weight: 700; }
+QLabel#DeviceOrders { color: #9AA3BD; font-size: __META_PX__px; }
+QLabel#RoomCardStart { color: #9AA3BD; font-size: __SMALL_PX__px; font-weight: 400; }
 QPushButton {
     min-height: 0px;
     max-height: __BTN_H__px;
     border-radius: 10px;
+    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
     font-size: __BTN_TXT__px;
-    font-weight: 800;
+    font-weight: 700;
     padding: 0 9px;
 }
 QPushButton[kind="success"] {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 #2563eb, stop:1 #7c3aed);
-    border: 1px solid #60a5fa; color: #ffffff;
+    background-color: #22C55E;
+    border: 1px solid #22C55E; color: #FFFFFF;
 }
 QPushButton[kind="success"]:hover {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 #3b82f6, stop:1 #8b5cf6);
-    border-color: #a5c8ff;
+    background-color: #16A34A;
+    border-color: #4ADE80;
 }
 QPushButton[kind="danger"] {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 #f43f5e, stop:1 #b91c3a);
-    border: 1px solid #fb7185; color: #ffffff;
+    background-color: #EF4444;
+    border: 1px solid #EF4444; color: #FFFFFF;
 }
 QPushButton[kind="danger"]:hover {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 #fb5c74, stop:1 #cf2444);
-    border-color: #fda4af;
+    background-color: #DC2626;
+    border-color: #F87171;
 }
 QPushButton[kind="primary"] {
-    background-color: rgba(124, 58, 237, 0.24);
-    border: 1px solid #6d5bd0; color: #e0d5ff;
+    background-color: #6C5CE7;
+    border: 1px solid #6C5CE7; color: #FFFFFF;
 }
 QPushButton[kind="primary"]:hover {
-    background-color: rgba(139, 92, 246, 0.36);
-    border-color: #a78bfa; color: #f3edff;
+    background-color: #7D6FF0;
+    border-color: #8B7DF2;
 }
 QPushButton[kind="ghost"] {
-    background-color: rgba(22, 36, 68, 0.82);
-    border: 1px solid #33477a; color: #cfe0fb;
+    background-color: #0F1220;
+    border: 1px solid #2A3150; color: #E2E8F0;
 }
 QPushButton[kind="ghost"]:hover {
-    background-color: rgba(34, 54, 98, 0.95);
-    border-color: #38bdf8; color: #f2f7ff;
+    background-color: rgba(108, 92, 231, 0.16);
+    border-color: #6C5CE7; color: #FFFFFF;
 }
 QPushButton:disabled {
-    background-color: #131f36; border-color: #233252; color: #5d6c88;
+    background-color: #14182B; border-color: #242A44; color: #5E6884;
 }
 """
 
@@ -314,17 +308,17 @@ def _columns(width: int, cards=()) -> int:
 def _qss(tier: str) -> str:
     if tier == "wide":
         values = {
-            "__RADIUS__": CARD_RADIUS, "__NAME_PX__": 17, "__ROOM_PX__": 12,
-            "__META_PX__": 12, "__SMALL_PX__": 11,
-            "__TIME_PX__": 27, "__SPACE_PX__": 2,
+            "__RADIUS__": CARD_RADIUS, "__NAME_PX__": 15, "__ROOM_PX__": 13,
+            "__META_PX__": 13, "__SMALL_PX__": 13,
+            "__TIME_PX__": 22, "__SPACE_PX__": 1,
             "__BTN_H__": 34, "__BTN_TXT__": 13,
         }
     else:
         values = {
-            "__RADIUS__": 14, "__NAME_PX__": 14, "__ROOM_PX__": 11,
-            "__META_PX__": 11, "__SMALL_PX__": 10,
-            "__TIME_PX__": 17, "__SPACE_PX__": 1,
-            "__BTN_H__": 30, "__BTN_TXT__": 11,
+            "__RADIUS__": CARD_RADIUS, "__NAME_PX__": 15, "__ROOM_PX__": 13,
+            "__META_PX__": 13, "__SMALL_PX__": 13,
+            "__TIME_PX__": 16, "__SPACE_PX__": 0,
+            "__BTN_H__": 34, "__BTN_TXT__": 13,
         }
     sheet = NEON_QSS
     for token, value in values.items():

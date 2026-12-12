@@ -16,6 +16,11 @@ APP_DIR = r"C:\Users\Lemo Store\AppData\Local\Programs\WE Gaming 4"
 OUT_DIR = os.path.abspath(os.path.join(HERE, "..", "WE-Gaming"))
 # النسخة الخام بتتنقل بعد التسطيب، فبندوّر على أول ملف موجود من القائمة دي.
 BASE_CANDIDATES = [
+    # latest patched build kept as the base once the original installer output
+    # has been replaced in the install folder
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.8.exe"),
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.7.exe"),
+    os.path.join(APP_DIR, "WE-Gaming-2.6.3.exe"),
     os.path.join(APP_DIR, "WE-Gaming-2.5.2.exe"),
     os.path.join(HERE, "..", "backup", "base", "WE-Gaming-2.5.7-beta.exe"),
 ]
@@ -33,6 +38,7 @@ FEATURES = [
     ("hossgaming.layout", os.path.join(HERE, "layout_new.py")),
     ("hossgaming.printfix", os.path.join(HERE, "printfix_new.py")),
     ("hossgaming.premium", os.path.join(HERE, "premium_new.py")),
+    ("hossgaming.debts", os.path.join(HERE, "debts_new.py")),
     ("hossgaming.inventory_devices", os.path.join(HERE, "inventory_devices_new.py")),
     ("hossgaming.categories", os.path.join(HERE, "categories_new.py")),
     ("hossgaming.units", os.path.join(HERE, "units_new.py")),
@@ -63,6 +69,9 @@ FEATURES = [
     ("hossgaming.remote_apply", os.path.join(HERE, "remote_apply.py")),
     ("hossgaming.sync_panel", os.path.join(HERE, "sync_panel_new.py")),
     ("hossgaming.branchloc", os.path.join(HERE, "branchloc_new.py")),
+    ("hossgaming.bookflow", os.path.join(HERE, "bookflow_new.py")),
+    ("hossgaming.bookings", os.path.join(HERE, "bookings_new.py")),
+    ("hossgaming.theme_constants", os.path.join(HERE, "theme.py")),
 ]
 
 MAGIC = b"MEI\014\013\012\013\016"
@@ -224,7 +233,7 @@ def main():
     archive_length = toc_offset + len(toc_data) + COOKIE_LENGTH
     out += struct.pack(COOKIE_FORMAT, MAGIC, archive_length, toc_offset, len(toc_data), pyvers, pylib)
 
-    target = os.path.join(OUT_DIR, "WE-Gaming-2.5.7-beta.exe")
+    target = os.path.join(OUT_DIR, "WE-Gaming-2.6.9.exe")
     if out == blob:
         raise SystemExit("replacement output is byte-identical to source executable")
     with open(target, "wb") as fp:

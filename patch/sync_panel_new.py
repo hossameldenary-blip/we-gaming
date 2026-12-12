@@ -51,8 +51,12 @@ class SyncPanel(QWidget):
 
     def _build(self):
         outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(12)
         box = QGroupBox("ربط المحل", self)
         inner = QVBoxLayout(box)
+        inner.setContentsMargins(16, 16, 16, 16)
+        inner.setSpacing(12)
 
         self.status_label = QLabel("", box)
         self.status_label.setWordWrap(True)
@@ -75,8 +79,17 @@ class SyncPanel(QWidget):
 
         self.error_label = QLabel("", box)
         self.error_label.setWordWrap(True)
-        self.error_label.setStyleSheet("color: #b42318;")
+        self.error_label.setStyleSheet("color: #EF4444;")
         inner.addWidget(self.error_label)
+
+        self.online_button = QPushButton("المزامنة: شغّالة", box)
+        self.online_button.setObjectName("OnlineSwitch")
+        self.online_button.setCheckable(True)
+        self.online_button.setToolTip(
+            "شغّل أو أوقف المزامنة مع السحابة. الحالة بتتحفظ بعد الإفلاق."
+        )
+        self.online_button.toggled.connect(self.on_toggle_online)
+        inner.addWidget(self.online_button)
 
         self.code_edit = QLineEdit(box)
         self.code_edit.setPlaceholderText("كود ربط المحل")
@@ -164,17 +177,44 @@ class SyncPanel(QWidget):
         if not sync_client.is_placeholder(config.get("publishable_key")):
             self.key_edit.setText(str(config.get("publishable_key") or ""))
 
-    def _online(self, status) -> bool:
+    def _linked(self, status) -> bool:
         return bool(status.get("tenant_id") and status.get("branch_id"))
+
+    def _online(self, status) -> bool:
+        """Online مش معناها إن فيه كود ربط: لازم المفتاح شغّال وفيه نت فعلاً."""
+        if not self._linked(status):
+            return False
+        if not self.client.config.get("online", True):
+            return False
+        try:
+            from . import ui21
+
+            return ui21.internet_ready(self.db)
+        except Exception:  # noqa: BLE001 — لو الطبقة مش موجودة نعتبره متصل
+            return True
 
     def refresh(self):
         status = self.client.status()
+        linked = self._linked(status)
+        switch_on = bool(self.client.config.get("online", True))
         online = self._online(status)
         pending = int(status.get("pending") or 0)
         state = "Online" if online else "Offline"
-        self.status_label.setText(
-            f"الحالة: {state}" + ("" if online else " — اكتب كود الربط")
-        )
+        hint = ""
+        if not linked:
+            hint = " — اكتب كود الربط"
+        elif not switch_on:
+            hint = " — المزامنة متوقفة (الزرار فوق)"
+        elif not online:
+            hint = " — يعمل بدون إنترنت"
+        self.status_label.setText(f"الحالة: {state}{hint}")
+        if hasattr(self, "online_button"):
+            self.online_button.blockSignals(True)
+            self.online_button.setChecked(switch_on)
+            self.online_button.blockSignals(False)
+            self.online_button.setText(
+                "المزامنة: شغّالة" if switch_on else "المزامنة: موقوفة"
+            )
         branch_id = str(status.get("branch_id") or "")
         location = str(self.client.config.get("branch_location") or "").strip()
         branch = location or str(status.get("branch_name") or branch_id[:8] or "—")
@@ -213,6 +253,29 @@ class SyncPanel(QWidget):
         self.link_button.setText("إعادة الربط" if online else "أدخل كود الربط")
         self.link_button.setEnabled(not busy)
         self.test_button.setEnabled(not busy)
+
+    def on_toggle_online(self, checked: bool) -> None:
+        """شغّل/أوقف المزامنة، واحفظ الاختيار عشان يفضل بعد إعادة الفتح."""
+        config = dict(self.client.config)
+        if bool(config.get("online", True)) == bool(checked):
+            return
+        config["online"] = bool(checked)
+        try:
+            sync_client.save_config(config, self.db)
+        except sync_client.SyncError as exc:
+            self.result_label.setText(str(exc))
+            return
+        self.client.config = config
+        if checked:
+            if config.get("enabled"):
+                self.client.request_sync()
+            self.result_label.setText("تم تشغيل المزامنة.")
+        else:
+            self.client.stop()
+            self.result_label.setText(
+                "تم إيقاف المزامنة. البرنامج بيفضل شغّال بدون إنترنت."
+            )
+        self.refresh()
 
     def _run(self, function, on_done):
         if self._worker is not None:

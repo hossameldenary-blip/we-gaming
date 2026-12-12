@@ -24,3 +24,6 @@ backup/
 befor/
 installer/
 .netlify/
+# روابط وأسرار محلية — مش بتترفع
+.env.supabase
+database/.env

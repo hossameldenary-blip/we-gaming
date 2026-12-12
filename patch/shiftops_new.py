@@ -282,6 +282,20 @@ def _wrap_session_state(name: str, kind: str) -> None:
     setattr(Database, name, wrapped)
 
 
+def _journal_marker(db, entity: str, entity_id) -> int:
+    if entity_id is None:
+        return 0
+    try:
+        row = db._conn.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM op_journal "
+            "WHERE entity = ? AND entity_id = ?",
+            (str(entity), _int(entity_id)),
+        ).fetchone()
+        return int(row[0] or 0)
+    except Exception:
+        return 0
+
+
 def _wrap_end_session() -> None:
     original = getattr(Database, "end_session", None)
     if not callable(original) or getattr(original, "_shift_gate", False):
@@ -291,38 +305,62 @@ def _wrap_end_session() -> None:
         _require(self)
         device_id = _int(args[0]) if args else _int(kwargs.get("device_id"))
         session_id = None
-        marker = 0
+        session_marker = 0
+        tab_id = None
+        tab_marker = 0
+        cash_marker = 0
         if device_id is not None:
             try:
                 session = self.get_open_session(device_id)
                 if session is not None:
                     session_id = _int(session["id"])
+                    session_marker = _journal_marker(self, "sessions", session_id)
+                    tab = _tab_snapshot(self, session_id)
+                    if tab is not None:
+                        tab_id = _int(tab.get("id"))
+                        tab_marker = _journal_marker(self, "device_tabs", tab_id)
                     row = self._conn.execute(
-                        "SELECT COALESCE(MAX(id), 0) FROM op_journal "
-                        "WHERE entity = 'sessions' AND entity_id = ?",
+                        "SELECT COALESCE(MAX(id), 0) FROM cash_movements "
+                        "WHERE session_id = ?",
                         (session_id,),
                     ).fetchone()
-                    marker = int(row[0] or 0)
+                    cash_marker = int(row[0] or 0)
             except Exception:
                 session_id = None
         result = original(self, *args, **kwargs)
         if session_id is None:
             return result
         try:
-            row = self._conn.execute(
-                "SELECT COALESCE(MAX(id), 0) FROM op_journal "
-                "WHERE entity = 'sessions' AND entity_id = ?",
-                (session_id,),
-            ).fetchone()
-            if int(row[0] or 0) == marker:
+            if _journal_marker(self, "sessions", session_id) == session_marker:
                 # qrflow مش مركّب أو ما سجّلش؛ نسجل الإغلاق بنفسنا.
                 snapshot = _session_snapshot(self, session_id)
                 if snapshot:
-                    known = marker > 0
+                    known = session_marker > 0
                     _record(self, "session_close", "sessions", session_id,
                             "update" if known else "insert", snapshot)
         except Exception as exc:  # noqa: BLE001
             _log(self, "journal end_session failed", exc)
+        try:
+            if tab_id is not None and _journal_marker(self, "device_tabs", tab_id) == tab_marker:
+                tab = _tab_snapshot(self, session_id)
+                if tab is not None:
+                    _record(self, "session_close", "device_tabs", tab_id,
+                            "update" if tab_marker else "insert", tab)
+        except Exception as exc:  # noqa: BLE001
+            _log(self, "journal end_session tab failed", exc)
+        try:
+            rows = self._conn.execute(
+                "SELECT * FROM cash_movements WHERE session_id = ? AND id > ? ORDER BY id",
+                (session_id, cash_marker),
+            ).fetchall()
+            for row in rows:
+                cash_id = _int(row["id"])
+                if cash_id is None or _journal_marker(self, "cash_movements", cash_id):
+                    continue
+                _record(self, "session_close", "cash_movements", cash_id,
+                        "insert", _dict(row), {"session": session_id})
+        except Exception as exc:  # noqa: BLE001
+            _log(self, "journal end_session cash failed", exc)
         return result
 
     _carry(wrapped, original)

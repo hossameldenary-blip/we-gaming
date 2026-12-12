@@ -1,0 +1,83 @@
+﻿windows: 1
+WINDOW name='WE Gaming - ????? ???? ??????? - WE Gaming' class='MainWindow' hwnd=1313190
+  descendants: 170
+  [0] ControlType.Window | name='???? ????? - WE Gaming' | id='QApplication.QInputDialog' | rect=740,452,413,242
+  [1] ControlType.Text | name='???? ???? ????? (????: ????? - ??? ?????????):
+?????? ?????? ??????? ????? ??? ???????? ??? ????????.' | id='QApplication.QInputDialog.QLabel' | rect=753,466,386,75
+  [2] ControlType.Edit | name='???? ???? ????? (????: ????? - ??? ?????????):
+?????? ?????? ??????? ????? ??? ???????? ??? ????????.' | id='QApplication.QInputDialog.QLineEdit' | rect=753,548,386,65
+  [4] ControlType.Button | name='OK' | id='QApplication.QInputDialog.QDialogButtonBox.QPushButton' | rect=848,621,58,60
+  [5] ControlType.Button | name='Cancel' | id='QApplication.QInputDialog.QDialogButtonBox.QPushButton' | rect=753,621,87,60
+  [6] ControlType.Window | name='?? ?????? ?? WE Gaming 2.6.8 - WE Gaming' | id='QApplication.WhatsNewDialog' | rect=633,266,650,575
+  [10] ControlType.Text | name='?? ?????? ?? WE Gaming 2.6.8' | id='QApplication.WhatsNewDialog.GlassRoot.GlassCard.GlassTitleBar.GlassTitleText' | rect=1016,287,231,50
+  [11] ControlType.Button | name='?' | id='QApplication.WhatsNewDialog.GlassRoot.GlassCard.GlassTitleBar.GlassCloseButton' | rect=677,292,47,40
+  [14] ControlType.Text | name='WE Gaming · ????? 2.6.8' | id='QApplication.WhatsNewDialog.GlassRoot.GlassCard.GlassBody.PageTitle' | rect=685,361,547,58
+  [15] ControlType.Text | name='????? ???????: 2026-12-12  ·  ??????? 2.6.8' | id='QApplication.WhatsNewDialog.GlassRoot.GlassCard.GlassBody.PageHint' | rect=685,427,547,30
+  [16] ControlType.Edit | name='' | id='QApplication.WhatsNewDialog.GlassRoot.GlassCard.GlassBody.QTextEdit' | rect=685,465,547,260
+  [20] ControlType.Button | name='??????' | id='QApplication.WhatsNewDialog.GlassRoot.GlassCard.GlassBody.QPushButton' | rect=685,732,547,60
+  [25] ControlType.Text | name='WE Gaming - ????? ???? ???????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.GlassTitleBar.GlassTitleText' | rect=1500,82,242,50
+  [26] ControlType.Button | name='-' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.GlassTitleBar.GlassCaptionButton' | rect=292,87,47,40
+  [27] ControlType.Button | name='?' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.GlassTitleBar.GlassCaptionButton' | rect=237,87,47,40
+  [28] ControlType.Button | name='?' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.GlassTitleBar.GlassCloseButton' | rect=182,87,47,40
+  [33] ControlType.Text | name='WE' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.BrandMark.BrandLogo' | rect=1672,182,52,52
+  [34] ControlType.Text | name='WE Gaming' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.BrandMark.BrandTitle' | rect=1495,171,165,45
+  [35] ControlType.Text | name='Developed by Hoss' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.BrandMark.BrandSubtitle' | rect=1495,216,165,30
+  [36] ControlType.RadioButton | name='' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton' | rect=1478,507,262,55
+  [38] ControlType.Text | name='???????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton.NavText' | rect=1493,507,192,55
+  [39] ControlType.RadioButton | name='' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton' | rect=1478,567,262,55
+  [41] ControlType.Text | name='??????? ???????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton.NavText' | rect=1493,567,192,55
+  [42] ControlType.RadioButton | name='' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton' | rect=1478,627,262,55
+  [44] ControlType.Text | name='??????? ?????????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton.NavText' | rect=1493,627,192,55
+  [45] ControlType.RadioButton | name='' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton' | rect=1478,687,262,55
+  [47] ControlType.Text | name='??????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton.NavText' | rect=1493,687,192,55
+  [48] ControlType.RadioButton | name='' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton' | rect=1478,747,262,55
+  [50] ControlType.Text | name='????????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton.NavText' | rect=1493,747,192,55
+  [51] ControlType.RadioButton | name='' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton' | rect=1478,807,262,55
+  [53] ControlType.Text | name='?????????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.NavButton.NavText' | rect=1493,807,192,55
+  [54] ControlType.Text | name='??? ????? - ???? ??? ?????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.SidebarNote' | rect=1478,1038,262,32
+  [55] ControlType.CheckBox | name='????? ?????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.QPushButton' | rect=1478,867,262,55
+  [57] ControlType.Text | name='????? 12 ?????? 2026' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.SidebarChrome.SidebarDate' | rect=1490,277,240,36
+  [58] ControlType.Button | name='2.6.8' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.SidebarChrome.VersionPill' | rect=1490,320,240,32
+  [59] ControlType.Text | name='? ??? ?????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.SidebarChrome.ConnectionChip' | rect=1490,358,240,37
+  [60] ControlType.Text | name='??? ????? - ???? ??? ?????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.SidebarChrome.SyncSummary' | rect=1490,446,240,36
+  [61] ControlType.CheckBox | name='????????: ??????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.SidebarChrome.OnlineSwitch' | rect=1490,402,240,37
+  [63] ControlType.Text | name='WE GAMING - Gaming Management System' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.SidebarFooter.SidebarProduct' | rect=1492,937,235,55
+  [64] ControlType.Text | name='Game On & Stay Legendary!' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.Sidebar.SidebarFooter.SidebarTagline' | rect=1492,996,235,27
+  [67] ControlType.Text | name='???????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.TopBarTitle' | rect=1371,133,66,61
+  [68] ControlType.Button | name='????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.QuickEmployeeAdvance' | rect=1288,145,75,37
+  [69] ControlType.Button | name='??? ???' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.QuickProductWithdrawal' | rect=1161,145,120,37
+  [70] ControlType.Button | name='????? ??????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.LogoutButton' | rect=1035,145,118,37
+  [71] ControlType.Text | name='EL70ooS (????)' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.TopChip' | rect=907,147,120,32
+  [72] ControlType.Text | name='???? ????? ?????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.TopChip' | rect=780,147,120,32
+  [73] ControlType.Text | name='05:28 ?' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.ClockLabel' | rect=662,147,110,32
+  [74] ControlType.Button | name='??? ????  Ctrl+K' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.PremiumToolbarButton' | rect=612,142,42,42
+  [75] ControlType.Button | name='???????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.PremiumToolbarButton' | rect=562,142,42,42
+  [76] ControlType.Button | name='??? ?????? ??????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.PremiumToolbarButton' | rect=512,142,42,42
+  [77] ControlType.Button | name='????? ??? ???????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.PremiumToolbarButton' | rect=462,142,42,42
+  [78] ControlType.Button | name='????? ???? ????????  Ctrl+B' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.PremiumToolbarButton' | rect=412,142,42,42
+  [79] ControlType.Button | name='??? ????? ??? ???? ????????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.PremiumToolbarButton' | rect=362,142,42,42
+  [80] ControlType.Button | name='?? ??????  F1' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.PremiumToolbarButton' | rect=312,142,42,42
+  [81] ControlType.Text | name='??? ????: 2026-12-12 03:21' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.TopBar.PageHint' | rect=185,147,120,32
+  [86] ControlType.Text | name='???????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.PageTitle' | rect=1353,211,86,58
+  [87] ControlType.CheckBox | name='????  (2)' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QPushButton' | rect=1238,431,201,37
+  [88] ControlType.CheckBox | name='PS5  (2)' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QPushButton' | rect=1027,431,201,37
+  [89] ControlType.CheckBox | name='????????? 4  (0)' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QPushButton' | rect=816,431,201,37
+  [90] ControlType.CheckBox | name='PC  (0)' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QPushButton' | rect=605,431,201,37
+  [91] ControlType.CheckBox | name='?????????  (0)' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QPushButton' | rect=393,431,201,37
+  [92] ControlType.CheckBox | name='????  (0)' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QPushButton' | rect=182,431,201,37
+  [98] ControlType.Text | name='??? 2' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceName' | rect=1345,492,41,25
+  [99] ControlType.Text | name='?????? 1' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceRoom' | rect=1291,492,46,25
+  [101] ControlType.Text | name='????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.StatusPill' | rect=833,492,53,25
+  [102] ControlType.Text | name='PS5' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceCategory' | rect=1371,527,55,25
+  [103] ControlType.Text | name='23.00 ?.? / ????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceRate' | rect=1236,527,130,25
+  [105] ControlType.Text | name='00:00:00' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceTimerPanel.DeviceTime' | rect=1281,570,103,30
+  [106] ControlType.Text | name='???????: 0.00 ?.?' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceTimerPanel.DeviceCharge' | rect=842,566,101,18
+  [107] ControlType.Text | name='???????: 0.00 ?.?' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceTimerPanel.DeviceOrders' | rect=842,586,101,18
+  [109] ControlType.Button | name='???' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.QPushButton' | rect=1195,620,231,40
+  [110] ControlType.Button | name='??? +' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.QPushButton' | rect=953,621,116,37
+  [111] ControlType.Button | name='???' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.RoomBookButton' | rect=1075,620,115,40
+  [112] ControlType.Button | name='??????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.RoomCardDetails' | rect=833,621,115,37
+  [115] ControlType.Text | name='??? 4' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceName' | rect=710,492,41,25
+  [116] ControlType.Text | name='?????? 2' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceRoom' | rect=656,492,46,25
+  [118] ControlType.Text | name='????' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.StatusPill' | rect=198,492,53,25
+  [119] ControlType.Text | name='PS5' | id='QApplication.MainWindow.GlassHolder.GlassRoot.GlassCard.QWidget.QWidget.ContentPane.SessionsPage.QStackedWidget.QWidget.QScrollArea.qt_scrollarea_viewport.QWidget.GamingDeviceCard.DeviceCategory' | rect=736,527,55,25

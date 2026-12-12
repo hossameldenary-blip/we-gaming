@@ -18,8 +18,10 @@ test('accepts the cafe tables that the desktop already journals', () => {
   assert.equal(isSupportedEntity('table_tabs'), true)
   assert.equal(isSupportedEntity('table_tab_items'), true)
   assert.equal(isSupportedEntity('shifts'), true)
-  assert.equal(isSupportedEntity('devices'), false)
-  assert.equal(SUPPORTED_ENTITIES.size, 10)
+  assert.equal(isSupportedEntity('devices'), true)
+  assert.equal(isSupportedEntity('cafe_tables'), true)
+  assert.equal(isSupportedEntity('customer_credits'), true)
+  assert.equal(SUPPORTED_ENTITIES.size, 25)
 })
 
 test('stores pulled cafe tab operations in the mirror', async () => {

@@ -1,0 +1,19 @@
+﻿
+
+hwnd  : 395640
+class : Qt6120QWindowIcon
+title : ???? ????? - WE Gaming
+rect  : 585,332,346x232
+
+hwnd  : 264588
+class : Qt6120QWindow
+title : ?? ?????? ?? WE Gaming 2.6.8 - WE Gaming
+rect  : 507,213,520x460
+
+hwnd  : 1313190
+class : Qt6120QWindowIcon
+title : WE Gaming - ????? ???? ??????? - WE Gaming
+rect  : 111,49,1312x840
+
+
+

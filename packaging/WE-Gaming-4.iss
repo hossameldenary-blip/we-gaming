@@ -9,10 +9,10 @@
 ;   ISCC.exe /DSANDBOX packaging\WE-Gaming-4.iss
 
 #define AppName "WE Gaming"
-#define AppVersion "2.5.7 beta"
+#define AppVersion "2.6.6"
 #define AppPublisher "WE Gaming"
-#define AppExeName "WE-Gaming-2.5.7-beta.exe"
-#define BuildNo "2.5.7.1210"
+#define AppExeName "WE-Gaming-2.6.6.exe"
+#define BuildNo "2.6.6.1211"
 
 #ifdef SANDBOX
   #define AppId "{{7B5D2C1E-6F3A-4E9B-9C2D-3A1F5E7D8B60}"
@@ -23,7 +23,7 @@
   #define AppId "{{1C3F69F7-BE83-40C9-8310-962625A5C1A6}"
   #define UninstallKey "{1C3F69F7-BE83-40C9-8310-962625A5C1A6}_is1"
   #define DefaultDir "{localappdata}\Programs\WE Gaming 4"
-  #define OutputBase "WE-Gaming-Setup-2.5.7-beta"
+  #define OutputBase "WE-Gaming-Setup-2.6.6"
 #endif
 
 [Setup]
@@ -38,6 +38,9 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=no
 PrivilegesRequired=lowest
+; An update always lands in the folder chosen the first time, so the shop
+; database in <install folder>\data is never moved or re-created.
+UsePreviousAppDir=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\installer
@@ -53,6 +56,7 @@ WizardImageFile=images\wizard-sidebar.bmp
 WizardSmallImageFile=images\wizard-small.bmp
 WizardImageStretch=yes
 CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -62,7 +66,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: checkablealon
 
 [Files]
 ; the app itself — never a shop's database, backups, receipt logo or personal config
-Source: "..\WE-Gaming\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.db,*.db-wal,*.db-shm,*.bak,*.log,*.old,WE-Gaming.exe,WE-Gaming-sync*.exe,WE-Gaming-2.5.1.exe,WE-Gaming-2.5.2.exe,WE-Gaming-2.5.3-beta.exe,WE-Gaming-2.5.4-beta.exe,WE-Gaming-2.5.5-beta.exe,WE-Gaming-2.5.6-beta.exe,WE-Gaming-2.5.7-beta.exe,data\*,data\backups\*"
+Source: "..\WE-Gaming\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.db,*.db-wal,*.db-shm,*.bak,*.log,*.old,WE-Gaming.exe,WE-Gaming-*.exe,data\*,data\backups\*"
 Source: "..\WE-Gaming\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 ; The cloud connection settings live outside the program, in the program's data folder.
 Source: "..\database\sync_config.template.json"; DestDir: "{app}\data"; DestName: "sync_config.json"; Flags: onlyifdoesntexist uninsneveruninstall
@@ -72,12 +76,19 @@ Source: "..\database\cloud.json"; DestDir: "{app}\data"; Flags: onlyifdoesntexis
 ; app logo shown on the first installer screen
 Source: "images\wizard-small.bmp"; Flags: dontcopy noencryption
 
+[InstallDelete]
+; An update replaces the old build, so two program versions never sit side by side.
+Type: files; Name: "{app}\WE-Gaming-*.exe"
+
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExeName}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExeName}"; Components: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName}"; Flags: postinstall nowait skipifsilent
+; Interactive install: the usual "Launch WE Gaming" checkbox on the last page.
+Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent; Check: AppExeExists
+; Silent update from inside the program: always reopen the app after installing.
+Filename: "{app}\{#AppExeName}"; Description: "Launch {#AppName}"; WorkingDir: "{app}"; Flags: postinstall nowait; Check: SilentInstall
 
 [Code]
 const
@@ -117,6 +128,20 @@ begin
     or RegQueryStringValue(HKCU,
       'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#UninstallKey}',
       'InstallLocation', AppPath);
+end;
+
+{ Never ask Setup to launch a file that is not on disk: on broken/partial
+  installs this used to surface as "Could not call proc." instead of a clear
+  error. The path is always expanded here, so the app constant can never leak
+  into a [Run] command line. }
+function AppExeExists: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\{#AppExeName}'));
+end;
+
+function SilentInstall: Boolean;
+begin
+  Result := WizardSilent and AppExeExists;
 end;
 
 procedure SelectChoice(Index: Integer);
@@ -162,20 +187,34 @@ end;
 
 procedure DoUninstall;
 var
-  Uninstaller: String;
+  Uninstaller, Args: String;
   ErrorCode, QuoteEnd: Integer;
 begin
   if not RegQueryStringValue(HKCU,
       'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#UninstallKey}',
       'UninstallString', Uninstaller) then
-    Uninstaller := ExpandConstant('{#DefaultDir}\unins000.exe');
+    Uninstaller := ExpandConstant('{app}\unins000.exe');
 
-  { UninstallString is normally quoted; keep only the executable path. }
+  { UninstallString is normally quoted; split the executable from any args so
+    ShellExec gets a real, fully expanded file path. }
+  Args := '';
   if (Length(Uninstaller) > 0) and (Uninstaller[1] = '"') then
   begin
     QuoteEnd := Pos('"', Copy(Uninstaller, 2, Length(Uninstaller) - 1));
     if QuoteEnd > 0 then
+    begin
+      Args := Trim(Copy(Uninstaller, QuoteEnd + 2, Length(Uninstaller)));
       Uninstaller := Copy(Uninstaller, 2, QuoteEnd - 1);
+    end;
+  end
+  else
+  begin
+    QuoteEnd := Pos(' ', Uninstaller);
+    if QuoteEnd > 0 then
+    begin
+      Args := Trim(Copy(Uninstaller, QuoteEnd + 1, Length(Uninstaller)));
+      Uninstaller := Copy(Uninstaller, 1, QuoteEnd - 1);
+    end;
   end;
 
   if not FileExists(Uninstaller) then
@@ -184,7 +223,7 @@ begin
       mbError, MB_OK);
     Exit;
   end;
-  if ShellExec('', Uninstaller, '', '', SW_SHOW, ewNoWait, ErrorCode) then
+  if ShellExec('', Uninstaller, Args, '', SW_SHOW, ewNoWait, ErrorCode) then
     WizardForm.Close
   else
     MsgBox('Could not start the uninstaller.', mbError, MB_OK);

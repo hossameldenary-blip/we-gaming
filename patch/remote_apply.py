@@ -21,7 +21,10 @@ _STATUSES = {"applied", "own", "unsupported", "failed", "no_changes", "skipped"}
 _BACKUP_PREFIX = "remote-apply-"
 _BACKUP_LIMIT = 10
 _CONFLICT_LIMIT = 1000
-_FINANCIAL_TABLES = {"session_deposits", "cash_movements"}
+_FINANCIAL_TABLES = {
+    "session_deposits", "cash_movements", "employee_product_withdrawals",
+    "customer_credits",
+}
 _WAITING_SHIFT_ERROR = "missing_open_shift"
 _RETRYABLE_PREFIX = "retryable:"
 

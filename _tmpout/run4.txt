@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "main.py", line 16, in <module>
+  File "pyimod02_importers.py", line 457, in exec_module
+  File "hossgaming\login.py", line 31, in <module>
+ImportError: cannot import name 'show_error' from 'hossgaming.theme' (D:\WeGaming 4\WE-Gaming\_internal\hossgaming\theme.py)

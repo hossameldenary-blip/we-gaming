@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "main.py", line 16, in <module>
+  File "<frozen importlib._bootstrap>", line 1350, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1309, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 915, in _load_unlocked
+  File "pyimod02_importers.py", line 457, in exec_module
+  File "hossgaming\login.py", line 318, in <module>
+AttributeError: module 'hossgaming.theme' has no attribute 'CARD'

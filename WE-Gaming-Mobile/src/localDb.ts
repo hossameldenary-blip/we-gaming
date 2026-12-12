@@ -1,6 +1,7 @@
 import type {
   CloudOperation, Entity, Identity, LocalEvent, MirrorRow, QueuedOperation, RowChange,
 } from './types'
+import { clearStoredSession, readStoredIdentity, writeStoredSession } from './sessionStore.ts'
 
 const DATABASE_NAME = 'we-gaming-mobile'
 const DATABASE_VERSION = 1
@@ -102,10 +103,31 @@ export async function recordConflict(message: string, detail = ''): Promise<void
 }
 
 export async function getIdentity(): Promise<Identity | null> {
-  return getMeta<Identity>('identity')
+  try {
+    const stored = await getMeta<Identity>('identity')
+    if (stored) {
+      // نزامن نسخة localStorage كمان عشان الريفريش يلاقي الجلسة فورًا.
+      writeStoredSession(stored)
+      return stored
+    }
+  } catch {
+    // لو IndexedDB مقفول أو اتمسح، localStorage هو خطة البدء.
+  }
+  const fallback = readStoredIdentity()
+  if (fallback) {
+    try {
+      await setMeta('identity', fallback)
+    } catch {
+      // ممكن نكمل بالنسخة المحفوظة في localStorage.
+    }
+    return fallback
+  }
+  return null
 }
 
 export async function saveIdentity(identity: Identity): Promise<void> {
+  // بنحفظ في الاتنين: localStorage للريفريش السريع، IndexedDB للمصدر الكامل.
+  writeStoredSession(identity)
   await setMeta('identity', identity)
 }
 
@@ -241,12 +263,13 @@ export async function applyPulledOperations(
       }
       if (change.entity === 'branch_settings') {
         const location = String(change.snapshot.location ?? '').trim().slice(0, 60)
-        const seqRequest = meta.get('branch_location_seq')
+        const seqRequest = meta.get('branch_settings_seq')
         seqRequest.onsuccess = () => {
           const stored = Number((seqRequest.result as MetaEntry | undefined)?.value ?? 0)
           if (operation.seq <= stored) return
-          meta.put({ key: 'branch_location', value: location } satisfies MetaEntry)
-          meta.put({ key: 'branch_location_seq', value: operation.seq } satisfies MetaEntry)
+          if (location) meta.put({ key: 'branch_location', value: location } satisfies MetaEntry)
+          meta.put({ key: 'branch_settings', value: change.snapshot } satisfies MetaEntry)
+          meta.put({ key: 'branch_settings_seq', value: operation.seq } satisfies MetaEntry)
         }
         continue
       }
@@ -311,4 +334,5 @@ export async function clearLocalDatabase(): Promise<void> {
     request.onerror = () => reject(request.error ?? new Error('تعذر مسح بيانات الجهاز'))
     request.onblocked = () => reject(new Error('في تبويب آخر فاتح التطبيق؛ اقفله ثم أعد المحاولة.'))
   })
+  clearStoredSession()
 }

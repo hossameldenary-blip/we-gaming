@@ -66,6 +66,11 @@ def install() -> None:
         "add_session_deposit",
         "close_table_tab",
         "add_cash_movement",
+        "record_employee_advance",
+        "record_employee_product_withdrawal",
+        "add_product",
+        "update_product",
+        "delete_product",
     ):
         original = getattr(Database, method, None)
         if (
@@ -78,14 +83,52 @@ def install() -> None:
         def wrapped(self, *args, _method=method, _original=original, **kwargs):
             if _method == "add_cash_movement":
                 kind = _argument(args, kwargs, 1, "kind")
-                if kind != "out":
-                    return _original(self, *args, **kwargs)
                 payload = {
                     "kind": kind,
                     "amount": _argument(args, kwargs, 2, "amount"),
                     "reason": _argument(args, kwargs, 3, "reason"),
                 }
-                operation = "expense_add"
+                operation = {
+                    "out": "expense_add",
+                    "in": "balance_add",
+                    "deposit": "balance_add",
+                    "withdraw": "balance_withdraw",
+                    "sale": "payment",
+                    "session": "payment",
+                }.get(str(kind), "balance_add")
+            elif _method == "record_employee_advance":
+                payload = {
+                    "employee": _argument(args, kwargs, 1, "employee_id"),
+                    "amount": _argument(args, kwargs, 2, "amount"),
+                    "reason": _argument(args, kwargs, 3, "reason"),
+                }
+                operation = "advance_add"
+            elif _method == "record_employee_product_withdrawal":
+                payload = {
+                    "employee": _argument(args, kwargs, 1, "employee_id"),
+                    "product": _argument(args, kwargs, 2, "product_id"),
+                    "quantity": _argument(args, kwargs, 3, "quantity"),
+                    "reason": _argument(args, kwargs, 4, "reason"),
+                }
+                operation = "withdrawal_add"
+            elif _method == "add_product":
+                payload = {
+                    "name": _argument(args, kwargs, 0, "name"),
+                    "selling_price": _argument(args, kwargs, 2, "selling_price"),
+                    "quantity": _argument(args, kwargs, 3, "quantity"),
+                }
+                operation = "product_add"
+            elif _method == "update_product":
+                payload = {
+                    "product": _argument(args, kwargs, 0, "product_id"),
+                    "name": _argument(args, kwargs, 1, "name"),
+                    "selling_price": _argument(args, kwargs, 3, "selling_price"),
+                    "quantity": _argument(args, kwargs, 4, "quantity"),
+                }
+                operation = "product_update"
+            elif _method == "delete_product":
+                payload = {"product": _argument(args, kwargs, 0, "product_id")}
+                operation = "product_delete"
             elif _method == "complete_sale":
                 items = _argument(args, kwargs, 0, "items", ())
                 try:

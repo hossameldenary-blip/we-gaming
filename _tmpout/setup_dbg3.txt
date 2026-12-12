@@ -1,0 +1,24 @@
+[rates] installed
+[layout] configure_table rebound in 0
+[layout] fitter active: False
+[debug] authenticate patched
+[debug] DeviceCard.refresh wrapped
+[skin] debug import failed: name 'PYEOF' is not defined
+[motion] installed
+[qrdata] installed
+[qrorders] installed
+[qrprint] installed
+[qrcard] installed
+[qrset] installed
+[roomflow] installed
+[roomplus] installed
+[rates] installed
+[layout] fitter active: True
+[motion] installed
+[qrdata] installed
+[qrorders] installed
+[qrset] installed
+[qrnotify] installed
+[qrreport] installed
+[qrnotify] installed
+[qrreport] installed

@@ -3,6 +3,7 @@ import {
   getQueuedOperations, recordConflict, removeAcceptedOperations, saveSyncMetrics,
   setMeta, setOperationError,
 } from './localDb'
+import { pullOperationsPage } from './cloudApi'
 import { assignCloudSequence, isSequenceConflict, pushableOperations } from './operationFactory'
 import { isSupportedEntity } from './entities'
 import { callRpc, cloudBaseUrl, explainCloudError, requestSession, supabase } from './supabase'
@@ -163,50 +164,55 @@ function parseChanges(value: unknown): {
 
 const PULL_PAGE = 200
 
+/**
+ * السحب بمؤشر id مش seq: الكتابة من التليفون بتحجز seq كبيرة (أكبر seq + 100000)،
+ * فلو المؤشر كان seq الصفوف الجديدة كانت هتقع ورا المؤشر ومش هتتقري.
+ * الصفوف بتتطبق من غير تكرار، فالبداية من id = 0 مرة واحدة آمنة.
+ */
 async function pullOperations(identity: Identity, full = false): Promise<number> {
-  const cursorKey = `pull_seq:${identity.branch_id}`
+  const cursorKey = `pull_id:${identity.branch_id}`
   const savedCursor = Number(await getMeta<number>(cursorKey) ?? 0)
   const skippedEntities = new Set<string>()
   let cursor = full ? 0 : savedCursor
   let received = 0
 
   for (;;) {
-    const rows = await callRpc<unknown>('pull_operations', {
-      p_after_seq: cursor,
-      p_branch_id: identity.branch_id,
-      p_limit: PULL_PAGE,
-    })
-    if (!Array.isArray(rows)) throw new Error('رد pull_operations ليس قائمة.')
+    const rows = await pullOperationsPage(identity, cursor, PULL_PAGE)
     if (!rows.length) break
 
     const operations: CloudOperation[] = []
-    let previousSeq = cursor
+    let lastSeq = 0
     for (const raw of rows) {
-      if (typeof raw !== 'object' || raw === null) throw new Error('رد المزامنة يحتوي عملية غير صالحة.')
-      const row = raw as Record<string, unknown>
-      const opId = String(row.op_id ?? '')
-      const seq = Number(row.seq)
-      const branch = String(row.branch ?? row.branch_id ?? '')
-      if (!opId || !Number.isInteger(seq) || seq <= previousSeq || branch !== identity.branch_id) {
-        throw new Error('رد المزامنة يحتوي op_id أو seq أو فرعًا غير صالح.')
+      const opId = String(raw.op_id ?? '')
+      const seq = Number(raw.seq)
+      if (!opId || !Number.isInteger(seq)) {
+        throw new Error('رد المزامنة يحتوي op_id أو seq غير صالح.')
       }
-      previousSeq = seq
-      const parsedChanges = parseChanges(row.changes)
+      if (String(raw.branch_id ?? '') !== identity.branch_id) {
+        throw new Error('رد المزامنة احتوى عملية من فرع مختلف.')
+      }
+      const parsedChanges = parseChanges(raw.operation_changes ?? [])
       parsedChanges.skippedEntities.forEach((entity) => skippedEntities.add(entity))
       operations.push({
         op_id: opId,
         seq,
-        kind: String(row.kind ?? 'unknown') as CloudOperation['kind'],
-        payload: typeof row.payload === 'object' && row.payload !== null
-          ? row.payload as Record<string, unknown> : {},
+        kind: String(raw.kind ?? 'unknown') as CloudOperation['kind'],
+        payload: {},
         status: 'applied',
-        created_at: String(row.created_at ?? ''),
+        created_at: String(raw.created_at ?? ''),
         changes: parsedChanges.changes,
       })
+      lastSeq = Math.max(lastSeq, seq)
     }
-    await applyPulledOperations(operations, identity.branch_id, previousSeq)
+    operations.sort((left, right) => left.seq - right.seq)
+    await applyPulledOperations(operations, identity.branch_id, lastSeq)
     received += operations.length
-    cursor = previousSeq
+    cursor = Number(rows[rows.length - 1].id)
+    await saveSyncMetrics({
+      [`${cursorKey}`]: cursor,
+      last_pull_at: new Date().toISOString(),
+      last_pull_received: operations.length,
+    })
     if (rows.length < PULL_PAGE) break
   }
 
@@ -249,6 +255,7 @@ async function runSyncNow(fullPull = false): Promise<SyncSummary> {
   const pending = await countPendingOperations()
   const conflicts = Number(await getMeta<number>('conflict_count') ?? 0)
   const completed = !errorTextValue
+  const lastSyncAt = completed ? new Date().toISOString() : await getMeta<string>('last_sync_at')
   const summary: SyncSummary = {
     ok: completed,
     pushed,
@@ -257,6 +264,7 @@ async function runSyncNow(fullPull = false): Promise<SyncSummary> {
     branch: identity.branch_name || identity.branch_id.slice(0, 8),
     last_push_at: await getMeta<string>('last_push_at'),
     last_pull_at: await getMeta<string>('last_pull_at'),
+    last_sync_at: lastSyncAt,
     ...(errorTextValue ? { error: errorTextValue } : {}),
     ...(conflicts > 0
       ? { conflicts, last_conflict: await getMeta<string>('last_conflict') ?? undefined }
@@ -271,6 +279,35 @@ async function runSyncNow(fullPull = false): Promise<SyncSummary> {
     last_pending_count: pending,
   })
   return summary
+}
+
+/**
+ * قناة realtime على جدول operations للفرع.
+ * أول ما يوصل صف جديد بنسحب على طول بدل ما نستنى الـ polling.
+ * بترجّع دالة بتقفل الاشتراك؛ ناديها عند تسجيل الخروج أو إغلاق الشاشة.
+ */
+export function subscribeToBranch(identity: Identity, onChange: () => void): () => void {
+  if (!supabase || !identity.branch_id) return () => {}
+  const client = supabase
+  const channel = client
+    .channel(`branch-operations-${identity.branch_id}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'operations',
+        filter: `branch_id=eq.${identity.branch_id}`,
+      },
+      () => onChange(),
+    )
+    .subscribe((status) => {
+      // لو القناة وقعت، الـ polling كل 8 ثواني بيكمل الشغل.
+      void setMeta('realtime_state', status)
+    })
+  return () => {
+    void client.removeChannel(channel)
+  }
 }
 
 export function runSync(fullPull = false): Promise<SyncSummary> {
@@ -290,6 +327,7 @@ export async function readSyncSummary(): Promise<SyncSummary | null> {
   if (!identity) return null
   const lastPush = await getMeta<string>('last_push_at')
   const lastPull = await getMeta<string>('last_pull_at')
+  const lastSync = await getMeta<string>('last_sync_at')
   const pending = await countPendingOperations()
   const conflicts = Number(await getMeta<number>('conflict_count') ?? 0)
   return {
@@ -300,6 +338,7 @@ export async function readSyncSummary(): Promise<SyncSummary | null> {
     branch: identity.branch_name || identity.branch_id.slice(0, 8),
     last_push_at: lastPush,
     last_pull_at: lastPull,
+    last_sync_at: lastSync,
     error: await getMeta<string>('last_error') ?? undefined,
     ...(conflicts > 0
       ? { conflicts, last_conflict: await getMeta<string>('last_conflict') ?? undefined }

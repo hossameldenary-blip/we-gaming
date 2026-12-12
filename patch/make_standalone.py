@@ -63,6 +63,16 @@ UI21_SRC = os.path.join(HERE, "ui21_new.py")
 ROOMCARD_SRC = os.path.join(HERE, "roomcard_new.py")
 MOTION_SRC = os.path.join(HERE, "motion_new.py")
 MONEY_SRC = os.path.join(HERE, "money_new.py")
+# Cloud sync: the desktop talks to the hosted database through these modules.
+# They must be in the archive or the app crashes on launch.
+BRANCHLOC_SRC = os.path.join(HERE, "branchloc_new.py")
+CLOUD_OUTBOX_SRC = os.path.join(HERE, "cloud_outbox_new.py")
+OPLOG_SRC = os.path.join(HERE, "oplog.py")
+REMOTE_APPLY_SRC = os.path.join(HERE, "remote_apply.py")
+SHIFTOPS_SRC = os.path.join(HERE, "shiftops_new.py")
+BOOKFLOW_SRC = os.path.join(HERE, "bookflow_new.py")
+SYNC_CLIENT_SRC = os.path.join(HERE, "sync_client.py")
+SYNC_PANEL_SRC = os.path.join(HERE, "sync_panel_new.py")
 # QR ordering: one module per feature layer, all injected the same way.
 QR_FEATURES = [
     ("qrlib", "qrlib_new.py"),
@@ -102,6 +112,14 @@ UI21_TARGET = "hossgaming.ui21"
 ROOMCARD_TARGET = "hossgaming.roomcard"
 MOTION_TARGET = "hossgaming.motion"
 MONEY_TARGET = "hossgaming.money"
+BRANCHLOC_TARGET = "hossgaming.branchloc"
+CLOUD_OUTBOX_TARGET = "hossgaming.cloud_outbox"
+OPLOG_TARGET = "hossgaming.oplog"
+REMOTE_APPLY_TARGET = "hossgaming.remote_apply"
+SHIFTOPS_TARGET = "hossgaming.shiftops"
+BOOKFLOW_TARGET = "hossgaming.bookflow"
+SYNC_CLIENT_TARGET = "hossgaming.sync_client"
+SYNC_PANEL_TARGET = "hossgaming.sync_panel"
 
 MAGIC = b"MEI\014\013\012\013\016"
 COOKIE_FORMAT = "!8sIIII64s"
@@ -354,6 +372,30 @@ def main():
         ),
         MONEY_TARGET: zlib.compress(
             marshal.dumps(compile_source(MONEY_SRC, module_name.format("money"))), 6
+        ),
+        BRANCHLOC_TARGET: zlib.compress(
+            marshal.dumps(compile_source(BRANCHLOC_SRC, module_name.format("branchloc"))), 6
+        ),
+        CLOUD_OUTBOX_TARGET: zlib.compress(
+            marshal.dumps(compile_source(CLOUD_OUTBOX_SRC, module_name.format("cloud_outbox"))), 6
+        ),
+        OPLOG_TARGET: zlib.compress(
+            marshal.dumps(compile_source(OPLOG_SRC, module_name.format("oplog"))), 6
+        ),
+        REMOTE_APPLY_TARGET: zlib.compress(
+            marshal.dumps(compile_source(REMOTE_APPLY_SRC, module_name.format("remote_apply"))), 6
+        ),
+        SHIFTOPS_TARGET: zlib.compress(
+            marshal.dumps(compile_source(SHIFTOPS_SRC, module_name.format("shiftops"))), 6
+        ),
+        SYNC_CLIENT_TARGET: zlib.compress(
+            marshal.dumps(compile_source(SYNC_CLIENT_SRC, module_name.format("sync_client"))), 6
+        ),
+        SYNC_PANEL_TARGET: zlib.compress(
+            marshal.dumps(compile_source(SYNC_PANEL_SRC, module_name.format("sync_panel"))), 6
+        ),
+        BOOKFLOW_TARGET: zlib.compress(
+            marshal.dumps(compile_source(BOOKFLOW_SRC, module_name.format("bookflow"))), 6
         ),
     }
     for short, filename in QR_FEATURES:
