@@ -4,7 +4,7 @@ import {
   Clock3, Coins, CreditCard, Gamepad2, Home, Lock, LogOut, Minus, Package, Plus,
   ReceiptText, RefreshCw, Settings2, ShieldCheck, Smartphone, Table2, Timer,
   Unlock, UserPlus, Users, Wallet, Wifi, WifiOff, X, CalendarClock, CheckCircle2,
-  XCircle, Phone, Send, BadgeCheck, Ban, ArrowRight,
+  XCircle, Phone, Send, BadgeCheck, Ban, ArrowRight, Download,
 } from 'lucide-react'
 import { activateDevice, explainCloudError, supabase, supabaseReady } from './supabase'
 import {
@@ -3050,12 +3050,100 @@ function bookingStatusLabel(status: string): { text: string; tone: string } {
   return { text: 'منتظر الموافقة', tone: 'pending' }
 }
 
+// رابط ملف الأندرويد. الملف متحطوط في public/wegaming.apk وبيتباع من نفس الموقع.
+const APK_URL = '/wegaming.apk'
+
 // المدد المتاحة للحجز: 1 ساعة / 1.5 ساعة / 2 ساعة / مفتوح (0 = من غير وقت نهاية).
 function bookingDurationLabel(minutes: number): string {
   if (Number(minutes) === 0) return 'مفتوح'
   if (Number(minutes) === 90) return '1.5 ساعة'
   if (Number(minutes) === 120) return '2 ساعة'
   return '1 ساعة'
+}
+
+function AppleGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true" focusable="false">
+      <path d="M16.37 12.79c-.02-2.17 1.77-3.21 1.85-3.26-1.01-1.48-2.58-1.68-3.14-1.7-1.34-.14-2.61.79-3.29.79-.68 0-1.72-.77-2.83-.75-1.46.02-2.8.85-3.55 2.15-1.51 2.62-.39 6.5 1.09 8.63.72 1.04 1.58 2.21 2.71 2.17 1.09-.04 1.5-.7 2.82-.7 1.31 0 1.68.7 2.83.68 1.17-.02 1.91-1.06 2.63-2.11.83-1.21 1.17-2.38 1.19-2.44-.03-.01-2.28-.87-2.31-3.46ZM14.2 6.1c.6-.73 1-1.74.89-2.75-.86.04-1.9.57-2.52 1.29-.55.64-1.03 1.67-.9 2.66.96.07 1.94-.49 2.53-1.2Z" />
+    </svg>
+  )
+}
+
+function AndroidGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false">
+      <path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.14-.52.38.38 0 0 0-.52.14l-1.86 3.22a11.4 11.4 0 0 0-9.84 0L5.22 5.92a.38.38 0 0 0-.52-.14.38.38 0 0 0-.14.52L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52ZM7 15.25a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
+    </svg>
+  )
+}
+
+// نافذة تعليمات التثبيت: آيفون الأول وبعده أندرويد، كل واحد في كارت.
+function InstallGuide({ onClose }: { onClose: () => void }) {
+  const [dragY, setDragY] = useState(0)
+  const touchStartY = useRef<number | null>(null)
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="install-overlay" role="presentation" onClick={onClose}>
+      <div
+        className="install-sheet"
+        style={dragY ? { transform: `translateY(${dragY}px)` } : undefined}
+        onClick={(event) => event.stopPropagation()}
+        onTouchStart={(event) => { touchStartY.current = event.touches[0]?.clientY ?? null }}
+        onTouchMove={(event) => {
+          if (touchStartY.current === null) return
+          const delta = (event.touches[0]?.clientY ?? touchStartY.current) - touchStartY.current
+          setDragY(Math.max(0, delta))
+        }}
+        onTouchEnd={() => {
+          if (dragY > 80) onClose()
+          setDragY(0)
+          touchStartY.current = null
+        }}
+      >
+        <div className="install-sheet-inner" role="dialog" aria-modal="true" aria-labelledby="install-title">
+          <div className="install-head">
+            <h2 id="install-title">ثبّت التطبيق</h2>
+            <button type="button" className="install-close" onClick={onClose} aria-label="إغلاق"><X size={17} /></button>
+          </div>
+          <div className="install-phone">
+            <span className="install-phone-notch" aria-hidden="true" />
+            <section className="install-card">
+              <div className="install-platform-head">
+                <span className="install-logo install-logo-apple"><AppleGlyph /></span>
+                <h3>آيفون / آيباد</h3>
+              </div>
+              <ol className="install-steps">
+                <li>افتح اللينك من سفاري</li>
+                <li>اضغط زرار المشاركة</li>
+                <li>إضافة إلى الشاشة الرئيسية</li>
+              </ol>
+            </section>
+            <section className="install-card" style={{ animationDelay: '80ms' }}>
+              <div className="install-platform-head">
+                <span className="install-logo install-logo-android"><AndroidGlyph /></span>
+                <h3>أندرويد</h3>
+              </div>
+              <ol className="install-steps">
+                <li>نزّل الملف من الزرار اللي تحت</li>
+                <li>افتحه، ولو طلب منك تسمح بالتثبيت، اسمح من الإعدادات</li>
+              </ol>
+              <a className="install-download" href={APK_URL} download="wegaming.apk">
+                <Download size={17} /> نزّل التطبيق (APK)
+              </a>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function defaultBookingStart(): string {
@@ -3079,6 +3167,7 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
   const [loadingRooms, setLoadingRooms] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [installOpen, setInstallOpen] = useState(false)
 
   const reloadRequests = useCallback(async () => {
     const queued = await customerQueueRows()
@@ -3237,6 +3326,9 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
         <p className="eyebrow">احجز مكانك</p>
         <h1>اختار الأوضة والوقت</h1>
         <p>مفيش حساب ومفيش كود. الاسم ورقم التليفون بس.</p>
+        <button type="button" className="install-open" onClick={() => setInstallOpen(true)}>
+          <Smartphone size={16} /> ثبّت التطبيق
+        </button>
       </section>
 
       {error && <div className="notice notice-error">{error}<button type="button" onClick={() => setError('')}><X size={15} /></button></div>}
@@ -3335,6 +3427,8 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
       <footer className="customer-footer">
         <BadgeCheck size={16} /> طلبك بيوصل لصاحب المكان أول ما النت يرجع.
       </footer>
+
+      {installOpen && <InstallGuide onClose={() => setInstallOpen(false)} />}
     </main>
   )
 }
