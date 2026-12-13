@@ -262,7 +262,8 @@ class BookingsPage(QWidget):
                 str(row.get("phone") or ""),
                 str(row.get("room_name") or ""),
                 _local_time(str(row.get("start_at") or "")),
-                f"{int(row.get('minutes') or 60)} دقيقة",
+                "مفتوح" if int(row.get('minutes') or 0) == 0
+                else f"{int(row.get('minutes') or 60)} دقيقة",
             ]
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)

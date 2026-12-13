@@ -24,7 +24,32 @@ export type BookingRow = {
   decided_at?: string | null
 }
 
+const TRACKED_REFS_KEY = 'wg-customer-tracked-refs-v1'
+
+export function readTrackedBookingRefs(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TRACKED_REFS_KEY) ?? '[]') as unknown
+    if (!Array.isArray(raw)) return []
+    return raw.map((value) => String(value)).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+export function trackBookingRef(ref: string): void {
+  const clean = String(ref ?? '').trim()
+  if (!clean) return
+  const current = readTrackedBookingRefs()
+  if (current.includes(clean)) return
+  localStorage.setItem(TRACKED_REFS_KEY, JSON.stringify([clean, ...current].slice(0, 100)))
+}
+
+export function clearTrackedBookingRefs(): void {
+  localStorage.removeItem(TRACKED_REFS_KEY)
+}
+
 const PROFILE_KEY = 'wg-customer-profile-v1'
+
 const ROOMS_KEY = 'wg-customer-rooms-v1'
 
 export function readCustomerProfile(): CustomerProfile | null {

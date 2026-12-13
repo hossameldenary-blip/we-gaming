@@ -32,8 +32,9 @@ import { clearMode, readMode, saveMode, type AppMode } from './mode'
 import { buildBookingCancelOperation, buildBookingRequestOperation } from './bookingOps'
 import { customerQueueRows, refreshCustomerStatuses, syncCustomerQueue, type QueuedBooking } from './bookingQueue'
 import {
-  branchBookingRequests, fetchPublicRooms, readCachedRooms,
-  readCustomerProfile, saveCustomerProfile, type BookingRow, type CustomerProfile, type PublicRoom,
+  branchBookingRequests, fetchPublicRooms, lookupBookings, readCachedRooms,
+  readCustomerProfile, readTrackedBookingRefs, saveCustomerProfile, trackBookingRef,
+  type BookingRow, type CustomerProfile, type PublicRoom,
 } from './customer'
 import {
   billableCharge, cafeTableLabel, cafeTabTotal, currentCharge, elapsedSeconds, hallDeviceLabel,
@@ -225,7 +226,9 @@ export default function App() {
   const [activationCode, setActivationCode] = useState('')
   const [userName, setUserName] = useState(() => {
     const stored = readStoredSession()
-    return stored?.username || stored?.identity.username || readDraftUsername()
+    let lastUsername = ''
+    try { lastUsername = localStorage.getItem('wg-last-username') ?? '' } catch { lastUsername = '' }
+    return stored?.username || stored?.identity.username || readDraftUsername() || lastUsername.trim()
   })
   const [fontScale, setFontScale] = useState(1)
   const [darkMode, setDarkMode] = useState(true)
@@ -239,6 +242,7 @@ export default function App() {
   // الترحيب بيتحدد مرة واحدة عند فتح التطبيق: أول مرة «مرحبا»، بعدها «مرحبا بك مرة أخرى».
   const [welcome] = useState(() => resolveWelcome())
   const syncInFlight = useRef(false)
+  const activationCodeRef = useRef<HTMLInputElement>(null)
 
   const reload = useCallback(async () => {
     const [rows, events, queued, syncSummary] = await Promise.all([
@@ -486,20 +490,34 @@ export default function App() {
 
   async function submitActivation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setBusy(true)
+    const cleanName = userName.trim()
+    const cleanCode = activationCode.trim()
     setError('')
+    if (!cleanName) {
+      setError('اكتب اسم المستخدم.')
+      return
+    }
+    if (!cleanCode) {
+      setError('اكتب كود التفعيل.')
+      return
+    }
+    setBusy(true)
     try {
       const linked = await activateDevice(activationCode, userName)
       setIdentity(linked)
       setUserName(linked.username ?? userName.trim())
       writeStoredSession(linked, linked.username ?? userName.trim())
+      try { localStorage.setItem('wg-last-username', cleanName) } catch { /* ignore */ }
       setActivationCode('')
       clearDraftUsername()
       setNotice(`تم ربط الجهاز بفرع ${branchLabel(linked)}.`)
       await reload()
       if (navigator.onLine) void performSync(false, true)
     } catch (activationError) {
-      setError(friendlyError(activationError))
+      const message = String((activationError as { message?: unknown })?.message ?? activationError)
+      if (/invalid activation/i.test(message)) setError('كود التفعيل غير صحيح.')
+      else if (/limit/i.test(message)) setError('تم الوصول إلى حد الأجهزة.')
+      else setError(friendlyError(activationError))
     } finally {
       setBusy(false)
       setLoading(false)
@@ -979,6 +997,12 @@ export default function App() {
   if (!identity) {
     return (
       <main className="login-screen">
+        <button type="button" className="customer-entry-button" onClick={() => {
+          saveMode('customer')
+          setMode('customer')
+        }}>
+          احجز أوضة كعميل
+        </button>
         <section className="login-card">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} className="brand-logo login-logo" alt="شعار WE Gaming" />
           <p className="eyebrow">إدارة مراكز الألعاب</p>
@@ -1004,10 +1028,13 @@ export default function App() {
             />
             <label htmlFor="activation-code">كود التفعيل</label>
             <input
+              ref={activationCodeRef}
               id="activation-code"
               name="activation_code"
               value={activationCode}
-              onChange={(event) => setActivationCode(event.target.value)}
+              onChange={(event) => {
+                setActivationCode(event.target.value)
+              }}
               autoComplete="off"
               required
               dir="ltr"
@@ -3023,6 +3050,14 @@ function bookingStatusLabel(status: string): { text: string; tone: string } {
   return { text: 'منتظر الموافقة', tone: 'pending' }
 }
 
+// المدد المتاحة للحجز: 1 ساعة / 1.5 ساعة / 2 ساعة / مفتوح (0 = من غير وقت نهاية).
+function bookingDurationLabel(minutes: number): string {
+  if (Number(minutes) === 0) return 'مفتوح'
+  if (Number(minutes) === 90) return '1.5 ساعة'
+  if (Number(minutes) === 120) return '2 ساعة'
+  return '1 ساعة'
+}
+
 function defaultBookingStart(): string {
   const date = new Date(Date.now() + 60 * 60 * 1000)
   date.setMinutes(Math.ceil(date.getMinutes() / 15) * 15, 0, 0)
@@ -3034,9 +3069,10 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
   const [profile, setProfile] = useState<CustomerProfile | null>(() => readCustomerProfile())
   const [name, setName] = useState(profile?.name ?? '')
   const [phone, setPhone] = useState(profile?.phone ?? '')
-  const [rooms, setRooms] = useState<PublicRoom[]>(() => readCachedRooms())
+  const [rooms, setRooms] = useState<PublicRoom[]>([])
   const [requests, setRequests] = useState<QueuedBooking[]>([])
-  const [roomId, setRoomId] = useState(() => readCachedRooms()[0]?.device_id ?? '')
+  const [remoteStatuses, setRemoteStatuses] = useState<BookingRow[]>([])
+  const [roomId, setRoomId] = useState('')
   const [startAt, setStartAt] = useState(defaultBookingStart)
   const [minutes, setMinutes] = useState(60)
   const [busy, setBusy] = useState(false)
@@ -3045,7 +3081,25 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
   const [notice, setNotice] = useState('')
 
   const reloadRequests = useCallback(async () => {
-    setRequests(await customerQueueRows())
+    const queued = await customerQueueRows()
+    setRequests(queued)
+    const refs = [...new Set([
+      ...readTrackedBookingRefs(),
+      ...queued.map((item) => String(item.payload.client_ref ?? item.op_id)),
+    ])]
+    if (!refs.length) {
+      setRemoteStatuses([])
+      return
+    }
+    try {
+      const remote = await lookupBookings(refs)
+      setRemoteStatuses(remote)
+      for (const item of remote) {
+        await setMeta(`booking_status:${item.client_ref}`, item.status)
+      }
+    } catch {
+      setRemoteStatuses([])
+    }
   }, [])
 
   useEffect(() => {
@@ -3121,6 +3175,7 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
     setNotice('')
     try {
       const clientRef = newId()
+      trackBookingRef(clientRef)
       await enqueueOperation(buildBookingRequestOperation({
         branch_id: room.branch_id,
         device_id: room.device_id,
@@ -3211,7 +3266,6 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
               <span className="customer-room-icon"><Gamepad2 size={19} /></span>
               <b>{room.name}</b>
               <small>{room.branch_name || 'الفرع'} · {room.category || 'أوضة'}</small>
-              <strong>{formatMoney(room.hourly_rate)} <small>/ ساعة</small></strong>
             </button>
           ))}
         </div>
@@ -3222,11 +3276,12 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
         <div className="form-grid two">
           <label>وقت الحجز<input type="datetime-local" value={startAt} onChange={(event) => setStartAt(event.target.value)} required /></label>
           <label>المدة<select value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
-            <option value={60}>ساعة</option><option value={90}>ساعة ونصف</option><option value={120}>ساعتين</option>
+            <option value={60}>1 ساعة</option><option value={90}>1.5 ساعة</option><option value={120}>2 ساعة</option><option value={0}>مفتوح</option>
           </select></label>
         </div>
         <p className="muted customer-summary">
-          {rooms.find((room) => room.device_id === roomId)?.name ?? 'اختار أوضة'} · {formatTime(startAt)} · {minutes} دقيقة
+          {rooms.find((room) => room.device_id === roomId)?.name ?? 'اختار أوضة'} · {formatTime(startAt)} · {bookingDurationLabel(minutes)}
+          {minutes === 0 && ' — من غير وقت نهاية، الجلسة تتقفل من الديسكتوب'}
         </p>
         <button type="submit" className="primary-button full-button" disabled={busy || !profile || !roomId}>
           <Send size={17} /> {busy ? 'جارٍ الحفظ…' : 'ابعت طلب الحجز'}
@@ -3234,20 +3289,41 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
       </form>
 
       <section className="card customer-requests">
-        <div className="card-heading"><h2>طلباتي</h2><span>{formatNumber(requests.length, 0)}</span></div>
+        <div className="card-heading">
+          <h2>طلباتي</h2>
+          <button type="button" className="outline-button" onClick={() => void (async () => {
+            if (navigator.onLine) {
+              await syncCustomerQueue().catch(() => {})
+              await refreshCustomerStatuses().catch(() => {})
+            }
+            await reloadRequests()
+          })()} disabled={busy}>
+            <RefreshCw size={14} /> تحديث
+          </button>
+          <span>{formatNumber(requests.length, 0)}</span>
+        </div>
         {requests.length === 0 && <p className="empty-inline">لسه مفيش طلبات. ابعت أول طلب.</p>}
-        {requests.map((request) => {
-          const label = bookingStatusLabel(request.status)
-          const start = String(request.payload.start_at ?? '')
-          const canCancel = request.status !== 'approved' && request.status !== 'rejected'
-            && request.status !== 'cancelled' && request.kind !== 'booking_cancel'
+        {[...new Set([
+          ...readTrackedBookingRefs(),
+          ...requests.map((item) => String(item.payload.client_ref ?? item.op_id)),
+          ...remoteStatuses.map((item) => item.client_ref),
+        ])].map((ref) => {
+          const request = requests.find((item) => String(item.payload.client_ref ?? item.op_id) === ref)
+          const remote = remoteStatuses.find((item) => item.client_ref === ref)
+          const status = remote?.status ?? request?.status ?? 'queued'
+          const label = bookingStatusLabel(status)
+          const start = String(remote?.start_at ?? request?.payload.start_at ?? '')
+          const minutes = Number(remote?.minutes ?? request?.payload.minutes ?? 60)
+          const roomName = remote?.room_name || 'أوضة'
+          const canCancel = !!request && status !== 'approved' && status !== 'rejected'
+            && status !== 'cancelled' && request.kind !== 'booking_cancel'
             && Date.parse(start) > Date.now()
           return (
-            <article className="customer-request" key={request.op_id}>
+            <article className="customer-request" key={ref}>
               <div className="customer-request-main">
-                <b>{String(request.payload.name ?? profile?.name ?? '')}</b>
-                <span>{formatTime(start)} · {String(request.payload.minutes ?? 60)} دقيقة</span>
-                <small>{request.error ?? 'محفوظ على الجهاز'}</small>
+                <b>{String(request?.payload.name ?? profile?.name ?? '')}</b>
+                <span>{roomName} · {formatTime(start)} · {bookingDurationLabel(minutes)}</span>
+                <small>{request?.error ?? (remote ? 'تمت المزامنة' : 'محفوظ على الجهاز')}</small>
               </div>
               <span className={`booking-state ${label.tone}`}>{label.tone === 'approved' ? <CheckCircle2 size={14} /> : label.tone === 'rejected' ? <XCircle size={14} /> : <Clock3 size={14} />}{label.text}</span>
               {canCancel && <button type="button" className="outline-button" onClick={() => void cancelRequest(request)} disabled={busy}><Ban size={14} /> إلغاء</button>}

@@ -1,6 +1,20 @@
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/Cairo-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cairo';
+  src: url('/fonts/Cairo-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   color-scheme: dark;
-  font-family: "Segoe UI", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+  font-family: 'Cairo', 'Segoe UI', 'Noto Sans Arabic', Tahoma, system-ui, sans-serif;
   --bg-top: #04060e;
   --bg-mid: #070c1c;
   --bg-bottom: #0b1226;
@@ -1106,19 +1120,33 @@ button:disabled {
   place-items: center;
   padding-block: 24px;
   padding-inline: 18px;
+  background: #0F1220;
+  direction: rtl;
+  text-align: right;
 }
 
 .login-card {
   width: min(100%, 420px);
   padding-block: 31px 24px;
   padding-inline: 23px;
-  border: 1px solid var(--line);
+  border: 1px solid #2a3150;
   border-radius: 25px;
-  background:
-    radial-gradient(circle at 50% 0%, rgba(34, 211, 238, 0.13), transparent 16rem),
-    var(--panel);
+  background: #1A1F35;
   box-shadow: 0 20px 70px rgba(0, 0, 0, 0.28);
   text-align: center;
+}
+
+.customer-entry-button {
+  min-height: 40px;
+  margin-bottom: 12px;
+  padding-inline: 14px;
+  border: 1px solid #6C5CE7;
+  border-radius: 12px;
+  background: #6C5CE7;
+  color: #fff;
+  font-family: 'Cairo', 'Segoe UI', 'Noto Sans Arabic', Tahoma, system-ui, sans-serif;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .login-logo { width: 92px; height: 92px; border-radius: 25px; }
