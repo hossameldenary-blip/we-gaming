@@ -74,14 +74,6 @@ async function directRpc(name: string, args: Record<string, unknown>) {
   return supabase.rpc(name, args)
 }
 
-function recordFromRpc(value: unknown): Record<string, unknown> {
-  const candidate = Array.isArray(value) ? value[0] : value
-  if (typeof candidate !== 'object' || candidate === null) {
-    throw new Error('رد التفعيل لا يحتوي بيانات ربط صالحة.')
-  }
-  return candidate as Record<string, unknown>
-}
-
 function numericId(value: unknown): number | undefined {
   const parsed = Number(value)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
@@ -103,11 +95,9 @@ export async function activateDevice(code: string, username = ''): Promise<Ident
 
   const params = {
     p_code: normalizedCode,
-    p_fingerprint: fingerprint,
-    p_label: 'Android',
-    p_app_version: APP_VERSION,
+    p_device_fingerprint: fingerprint,
   }
-  let response = await directRpc('activate_device', params)
+  let response = await directRpc('validate_activation_code', params)
   if (errorStatus(response.error) === 401) {
     const refreshed = await supabase.auth.refreshSession()
     if (!refreshed.error && refreshed.data.session) {
@@ -120,16 +110,23 @@ export async function activateDevice(code: string, username = ''): Promise<Ident
     response = await directRpc('activate_device', params)
   }
   if (response.error) throw response.error
+  const data = (Array.isArray(response.data) ? response.data[0] : response.data) as Record<string, unknown>
+  if (!data || data.ok === false) {
+    const reason = String(data?.reason ?? '')
+    const message = String(data?.message ?? '')
+    throw new Error(message || (reason === 'too_many' ? 'حاولت كتير استنى شوية' : 'كود غلط'))
+  }
   if (!session.access_token) throw new Error('جلسة الدخول غير صالحة بعد التفعيل.')
 
-  const data = recordFromRpc(response.data)
   const tenantId = String(data.tenant_id ?? '')
   const branchId = String(data.branch_id ?? '')
-  const deviceId = String(data.device_id ?? '')
   const role = String(data.role ?? '')
-  if (!tenantId || !branchId || !deviceId || !role) {
-    throw new Error('رد التفعيل ناقص: tenant_id أو branch_id أو device_id أو role.')
+  const sessionToken = String(data.session_token ?? '')
+  if (!tenantId || !branchId || !role || !sessionToken) {
+    throw new Error('رد التفعيل ناقص: tenant_id أو branch_id أو role أو session_token.')
   }
+  await setMeta('session_token', sessionToken)
+  const deviceId = fingerprint
 
   const identity: Identity = {
     tenant_id: tenantId,
@@ -162,11 +159,9 @@ export async function callRpc<T = unknown>(
     } else {
       const code = await getMeta<string>('activation_code')
       if (code) {
-        const activation = await directRpc('activate_device', {
+        const activation = await directRpc('validate_activation_code', {
           p_code: code,
-          p_fingerprint: await getMeta<string>('device_fingerprint') ?? newId(),
-          p_label: 'Android',
-          p_app_version: APP_VERSION,
+          p_device_fingerprint: await getMeta<string>('device_fingerprint') ?? newId(),
         })
         if (!activation.error) {
           const currentIdentity = await getMeta<Identity>('identity')
@@ -196,4 +191,67 @@ export async function requestSession(): Promise<Session> {
 
 export function explainCloudError(error: unknown): string {
   return errorText(error)
+}
+
+export type ActivationCodeRow = {
+  id: string
+  label: string
+  role: string
+  expires_at: string | null
+  max_devices: number
+  devices_used: number
+  status: string
+  created_at: string
+}
+
+export async function getSessionToken(): Promise<string> {
+  return (await getMeta<string>('session_token')) ?? ''
+}
+
+export async function createActivationCode(
+  label: string,
+  role: string,
+  duration: 'month' | '3months' | 'year' | 'lifetime',
+  maxDevices: number,
+): Promise<string> {
+  const token = await getSessionToken()
+  const expiresAt =
+    duration === 'month' ? new Date(Date.now() + 30 * 86400000).toISOString()
+    : duration === '3months' ? new Date(Date.now() + 90 * 86400000).toISOString()
+    : duration === 'year' ? new Date(Date.now() + 365 * 86400000).toISOString()
+    : null
+  const { data, error } = await supabase!.rpc('create_activation_code', {
+    p_token: token,
+    p_label: label,
+    p_role: role,
+    p_expires_at: expiresAt,
+    p_max_devices: maxDevices,
+  })
+  if (error) throw error
+  const code = typeof data === 'string' ? data : (Array.isArray(data) ? data[0] : (data as any)?.create_activation_code)
+  if (!code) throw new Error('لم يتم إنشاء الكود.')
+  return String(code)
+}
+
+export async function listActivationCodes(): Promise<ActivationCodeRow[]> {
+  const token = await getSessionToken()
+  const { data, error } = await supabase!.rpc('list_activation_codes', { p_token: token })
+  if (error) throw error
+  const rows = Array.isArray(data) ? data : []
+  return rows.map((r: any) => ({
+    id: String(r.id),
+    label: String(r.label ?? ''),
+    role: String(r.role ?? ''),
+    expires_at: r.expires_at ? String(r.expires_at) : null,
+    max_devices: Number(r.max_devices ?? 1),
+    devices_used: Number(r.devices_used ?? 0),
+    status: String(r.status ?? 'active'),
+    created_at: String(r.created_at ?? ''),
+  }))
+}
+
+export async function revokeActivationCode(id: string): Promise<void> {
+  const token = await getSessionToken()
+  const { error } = await supabase!.rpc('revoke_activation_code', { p_token: token, p_id: id })
+  if (error) throw error
 }

@@ -1,0 +1,12 @@
+{
+  "enabled": false,
+  "online": true,
+  "project_url": "",
+  "publishable_key": "",
+  "activation_code": "",
+  "device_label": "",
+  "branch_location": "سوهاج - الجمهوريه",
+  "interval_seconds": 120,
+  "timeout_seconds": 10,
+  "batch_size": 100
+}

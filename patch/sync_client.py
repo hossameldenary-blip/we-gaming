@@ -70,7 +70,7 @@ def _load_oplog():
     return None
 
 CONFIG_FILENAME = "sync_config.json"
-APP_VERSION = "2.5.7 beta"
+APP_VERSION = "2.6.17"
 # The project URL and publishable key live only in the external config file
 # (data/sync_config.json next to the database), never inside the program.
 DEFAULT_PROJECT_URL = ""
@@ -101,7 +101,7 @@ MAX_LOG_FILES = 3
 _DEBUG_LOG_LOCK = threading.Lock()
 _DEBUG_LOG_TARGETS: dict[int, tuple[object, str]] = {}
 _ACTIVE_CLIENTS: dict[int, object] = {}
-ACTIVATE_PATH = "/rest/v1/rpc/activate_device"
+ACTIVATE_PATH = "/rest/v1/rpc/validate_activation_code"
 _SEQUENCE_CONFLICT = re.compile(
     r"(?:sequence|seq|تسلسل).{0,32}(?:used|duplicate|مستخدم|مكرر)|unique.*seq",
     re.IGNORECASE | re.DOTALL,
@@ -356,6 +356,9 @@ class SyncClient:
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._signup_failed_with_token = False
+        # مرة واحدة في عمر العملية: تسجيل هوية الديسكتوب عند السحابة، وحساب
+        # نسخة الإعدادات. الاتنين لازم يحصلوا قبل أي push لبيانات الإعدادات.
+        self._identity_registered = False
         _ACTIVE_CLIENTS[id(db)] = self
         _load_oplog()
         self.ensure_meta()
@@ -591,18 +594,16 @@ class SyncClient:
     def _activation_body(self, code: str, label: str | None = None) -> dict:
         return {
             "p_code": code,
-            "p_fingerprint": self.fingerprint(),
-            "p_label": (
-                label
-                or str(self.config.get("device_label") or "")
-                or "Desktop"
-            ),
-            "p_app_version": APP_VERSION,
+            "p_device_fingerprint": self.fingerprint(),
         }
 
     def _store_activation(self, payload: dict) -> None:
-        for key in ("tenant_id", "branch_id", "device_id", "role"):
-            self.set_meta(key, payload.get(key))
+        self.set_meta("tenant_id", payload.get("tenant_id"))
+        self.set_meta("branch_id", payload.get("branch_id"))
+        self.set_meta("device_id", payload.get("device_id") or self.fingerprint())
+        self.set_meta("role", payload.get("role"))
+        if payload.get("session_token"):
+            self.set_meta("session_token", payload.get("session_token"))
         self.set_meta("branch_name", payload.get("branch_name"))
         self.set_meta("activated_at", _now())
 
@@ -625,7 +626,7 @@ class SyncClient:
             status, payload = self._call(
                 ACTIVATE_PATH, self._activation_body(code)
             )
-        if status in (200, 201) and isinstance(payload, dict):
+        if status in (200, 201) and isinstance(payload, dict) and payload.get('ok') is not False:
             self._store_activation(payload)
         return status, payload
 
@@ -716,7 +717,7 @@ class SyncClient:
             self.sign_in()
         body = self._activation_body(code, label)
         status, payload = self._call_with_auth_recovery(ACTIVATE_PATH, body)
-        if status not in (200, 201) or not isinstance(payload, dict):
+        if status not in (200, 201) or not isinstance(payload, dict) or payload.get('ok') is False:
             raise AuthError("التفعيل مرفوض. " + self._error_text(status, payload))
 
         self._store_activation(payload)
@@ -890,6 +891,53 @@ class SyncClient:
         except Exception as exc:  # noqa: BLE001 — السجل مش يوقف المزامنة
             _log("could not record push conflict:", exc, db=self.db)
 
+    def register_identity(self) -> bool:
+        """بيسجل هوية الديسكتوب للفرع. السحابة بتقبل تعديلات الإعدادات من الهوية دي بس."""
+        if self._identity_registered:
+            return True
+        branch = self.meta("branch_id")
+        if not self.configured or not branch:
+            return False
+        try:
+            status, _ = self._call_with_auth_recovery(
+                "/rest/v1/rpc/register_desktop_identity", {"p_branch_id": branch}
+            )
+        except Exception as exc:  # noqa: BLE001 — القفل في السحابة بيرفض لو فشل
+            _log("desktop identity registration failed:", exc, db=self.db)
+            return False
+        if status in (200, 201, 204):
+            self._identity_registered = True
+            return True
+        _log(f"desktop identity registration rejected with status {status}", db=self.db)
+        return False
+
+    def publish_settings(self) -> None:
+        """بينشر نسخة الإعدادات الحالية لو اتغيرت (أسعار، فاتورة، مستخدمين، صلاحيات)."""
+        if oplog is None:
+            return
+        try:
+            oplog.publish_branch_settings(self.db)
+        except Exception as exc:  # noqa: BLE001 — الإعدادات مش توقف المزامنة
+            _log("publishing settings failed:", exc, db=self.db)
+
+    def heartbeat(self) -> bool:
+        """بيسجل إن البرنامج شغال دلوقتي في السحابة. الموبايل بيعتمد على الوقت ده بس."""
+        branch = self.meta("branch_id")
+        if not self.configured or not branch:
+            return False
+        try:
+            status, _ = self._call_with_auth_recovery(
+                "/rest/v1/rpc/desktop_heartbeat", {"p_branch_id": branch}
+            )
+            if status in (200, 201, 204):
+                self.set_meta("last_heartbeat_at", _now())
+                return True
+            log_debug(self.db, f"heartbeat rejected with status {status}")
+            return False
+        except Exception as exc:  # noqa: BLE001 — النبضة مش بتوقف المزامنة
+            log_debug(self.db, "heartbeat failed", exc)
+            return False
+
     def push(self, limit: int | None = None) -> dict:
         """دفعة واحدة للسحابة. عند تعارض التسلسل: يسجل التعارض ويعيد الترتيب ويحاول تاني."""
         if not self.configured:
@@ -899,6 +947,12 @@ class SyncClient:
             self.activate()
         self.ensure_token()
         self.align_seq()
+
+        # الاتجاه: الديسكتوب هو المصدر الوحيد للإعدادات. بنسجل هويته عشان
+        # السحابة تقبل تعديلات devices/users/app_settings منه هو بس، وبعدين
+        # بناخد نسخة جديدة من الإعدادات لو حاجة اتغيرت من آخر مرة.
+        self.register_identity()
+        self.publish_settings()
 
         totals = {"sent": 0, "accepted": 0, "duplicate": 0}
         for attempt in range(2):
@@ -1190,6 +1244,22 @@ class SyncClient:
                     worker_db.close()
                 return
 
+            # نبضة كل 60 ثانية طول ما البرنامج شغال، عشان الموبايل يعرف الديسكتوب متصل ولا لأ.
+            heartbeat_stop = threading.Event()
+
+            def heartbeat_loop():
+                try:
+                    worker_client.heartbeat()
+                except Exception:  # noqa: BLE001
+                    pass
+                while not heartbeat_stop.wait(60):
+                    try:
+                        worker_client.heartbeat()
+                    except Exception:  # noqa: BLE001
+                        pass
+
+            threading.Thread(target=heartbeat_loop, name="sync-heartbeat", daemon=True).start()
+
             try:
                 # أول محاولة بعد شوية ثواني، عشان ما نعطلش فتح البرنامج،
                 # وأي عملية بتحصل في الفترة دي بتوقّظها فورًا.
@@ -1202,6 +1272,7 @@ class SyncClient:
                     self._wake_event.wait(max(seconds, 15))
                     self._wake_event.clear()
             finally:
+                heartbeat_stop.set()
                 worker_db.close()
 
         self._thread = threading.Thread(target=loop, name="sync-client", daemon=True)

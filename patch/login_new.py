@@ -306,6 +306,32 @@ def _install_addons() -> None:
         bookshot.install()
     except Exception:
         pass
+    # الترخيص: تبويب «ترخيص أوفلاين» + شاشة «الأكواد» للمالك + القفل عند الفتح.
+    try:
+        from . import licensing
+
+        licensing.install()
+    except Exception:
+        pass
+    # شكل القائمة الجانبية الجديد (2.6.13): رسم بس، نفس التابات والوظايف.
+    try:
+        from . import sidebar
+
+        sidebar.install()
+    except Exception:
+        pass
+    try:
+        from . import topbar
+
+        topbar.install()
+    except Exception:
+        pass
+    try:
+        from . import cafe
+
+        cafe.install()
+    except Exception:
+        pass
 
 
 def _saved_theme_mode(db) -> str:
@@ -806,6 +832,13 @@ class LoginDialog(QDialog):
         _restore_saved_theme(db)
         self._apply_glass()
         self._refresh_brand_logo()
+        # ترخيص أوفلاين مش صالح = البرنامج بيقفل قبل الدخول.
+        try:
+            from . import licensing
+
+            licensing.guard_login(self)
+        except Exception:
+            pass
 
     def _refresh_brand_logo(self) -> None:
         """Show the logo picked inside the app on this screen too, not just the

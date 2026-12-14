@@ -154,9 +154,8 @@ begin
     end if;
 
     if ch.action = 'delete' then
-      update public.rooms
-         set is_active = false,
-             updated_at = now()
+      -- A real delete on the desktop removes the cloud row outright.
+      delete from public.rooms
        where branch_id = v_branch
          and id = rid;
       continue;

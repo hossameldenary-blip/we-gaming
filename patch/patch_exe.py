@@ -18,6 +18,14 @@ OUT_DIR = os.path.abspath(os.path.join(HERE, "..", "WE-Gaming"))
 BASE_CANDIDATES = [
     # latest patched build kept as the base once the original installer output
     # has been replaced in the install folder
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.16.exe"),
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.15.exe"),
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.14.exe"),
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.13.exe"),
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.12.exe"),
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.11.exe"),
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.10.exe"),
+    os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.9.exe"),
     os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.8.exe"),
     os.path.join(HERE, "..", "WE-Gaming", "WE-Gaming-2.6.7.exe"),
     os.path.join(APP_DIR, "WE-Gaming-2.6.3.exe"),
@@ -72,6 +80,10 @@ FEATURES = [
     ("hossgaming.bookflow", os.path.join(HERE, "bookflow_new.py")),
     ("hossgaming.bookings", os.path.join(HERE, "bookings_new.py")),
     ("hossgaming.theme_constants", os.path.join(HERE, "theme.py")),
+    ("hossgaming.licensing", os.path.join(HERE, "licensing_new.py")),
+    ("hossgaming.sidebar", os.path.join(HERE, "sidebar_new.py")),
+    ("hossgaming.topbar", os.path.join(HERE, "topbar_new.py")),
+    ("hossgaming.cafe", os.path.join(HERE, "cafe_new.py")),
 ]
 
 MAGIC = b"MEI\014\013\012\013\016"
@@ -233,7 +245,7 @@ def main():
     archive_length = toc_offset + len(toc_data) + COOKIE_LENGTH
     out += struct.pack(COOKIE_FORMAT, MAGIC, archive_length, toc_offset, len(toc_data), pyvers, pylib)
 
-    target = os.path.join(OUT_DIR, "WE-Gaming-2.6.9.exe")
+    target = os.path.join(OUT_DIR, "WE-Gaming-2.6.17.exe")
     if out == blob:
         raise SystemExit("replacement output is byte-identical to source executable")
     with open(target, "wb") as fp:

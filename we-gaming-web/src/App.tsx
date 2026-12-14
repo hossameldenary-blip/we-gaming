@@ -673,7 +673,7 @@ function App() {
         {hasContentToShow && section === 'scanner' && <UnavailablePage t={t} title={t.scanner} detail={t.scannerUnavailable} />}
         {hasContentToShow && section === 'notifications' && <UnavailablePage t={t} title={t.notifications} detail={t.notificationsUnavailable} />}
         {hasContentToShow && section === 'users' && <UnavailablePage t={t} title={t.users} detail={t.usersUnavailable} />}
-        {hasContentToShow && section === 'settings' && <SettingsPage t={t} language={language} setLocale={setLocale} user={user} />}
+        {hasContentToShow && section === 'settings' && <SettingsPage t={t} language={language} setLocale={setLocale} user={user} branchId={selectedBranchId} branches={branches} />}
         {hasContentToShow && section === 'profile' && <ProfilePage t={t} user={user} onSignOut={signOut} />}
       </div>
       <footer className="app-footer">
@@ -901,13 +901,21 @@ const MOBILE_SETTINGS_DEFAULTS: MobilePreferences = {
   sound: true,
 }
 
+type BranchConfigRow = {
+  branch_id: string
+  settings: Record<string, unknown> | null
+  updated_at: string | null
+}
+
 function SettingsPage({
-  t, language, setLocale, user,
+  t, language, setLocale, user, branchId, branches,
 }: {
   t: Copy
   language: Language
   setLocale: (locale: Language) => void
   user: Identity
+  branchId: string
+  branches: Branch[]
 }) {
   const copy = language === 'ar' ? {
     account: 'الحساب', sync: 'المزامنة', display: 'العرض', about: 'عن التطبيق',
@@ -919,6 +927,14 @@ function SettingsPage({
     small: 'صغير', normal: 'متوسط', large: 'كبير', auto: 'تلقائي',
     portrait: 'عمودي', landscape: 'أفقي', saved: 'تم حفظ الكود على هذا الجهاز فقط.',
     version: 'الإصدار', developer: 'Developed by Hossam Eldenary',
+    config: 'بيانات المكان', place: 'اسم المكان على الفاتورة', phone: 'هاتف الفاتورة',
+    priceMulti: 'سعر المالتي', priceVisit: 'سعر المباراة', priceSingle: 'سعر الفردي',
+    staff: 'المستخدمون والصلاحيات', staffEmpty: 'مفيش مستخدمين في النسخة اللي وصلت.',
+    allPerms: 'كل الصلاحيات', perms: 'صلاحية', inactive: 'موقوف', active: 'نشط',
+    readOnly: 'البيانات دي بتتعدل من برنامج الكمبيوتر بس، وبتظهر هنا للقراءة بعد المزامنة.',
+    configEmpty: 'لسه ما وصلتش إعدادات المكان. شغّل المزامنة من برنامج الكمبيوتر.',
+    configUnavailable: 'جدول إعدادات المكان مش موجود على السحابة. شغّل ملف الـ migration الأول.',
+    updated: 'آخر تحديث',
   } : {
     account: 'Account', sync: 'Sync', display: 'Display', about: 'About the app',
     link: 'Link shop', code: 'Shop link or activation code', connect: 'Link',
@@ -929,6 +945,14 @@ function SettingsPage({
     small: 'Small', normal: 'Normal', large: 'Large', auto: 'Auto',
     portrait: 'Portrait', landscape: 'Landscape', saved: 'Code saved on this device only.',
     version: 'Version', developer: 'Developed by Hossam Eldenary',
+    config: 'Place configuration', place: 'Place name on the invoice', phone: 'Invoice phone',
+    priceMulti: 'Multi rate', priceVisit: 'Match rate', priceSingle: 'Single rate',
+    staff: 'Staff and permissions', staffEmpty: 'No staff in the synced copy.',
+    allPerms: 'All permissions', perms: 'permissions', inactive: 'Stopped', active: 'Active',
+    readOnly: 'These values are edited on the desktop program only. They appear here read-only after sync.',
+    configEmpty: 'No place configuration has arrived yet. Run a sync from the desktop program.',
+    configUnavailable: 'The place configuration table is missing in the cloud. Run the migration file first.',
+    updated: 'Last update',
   }
   const [preferences, setPreferences] = useState<MobilePreferences>(() => {
     try {
@@ -938,6 +962,33 @@ function SettingsPage({
       return MOBILE_SETTINGS_DEFAULTS
     }
   })
+  const [configRows, setConfigRows] = useState<BranchConfigRow[]>([])
+  const [configState, setConfigState] = useState<'loading' | 'ready' | 'empty' | 'missing'>('loading')
+
+  useEffect(() => {
+    if (!supabase) {
+      setConfigState('empty')
+      return
+    }
+    let active = true
+    supabase
+      .from('branch_config')
+      .select('branch_id,settings,updated_at')
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          setConfigRows([])
+          setConfigState('missing')
+          return
+        }
+        const rows = (data ?? []) as BranchConfigRow[]
+        setConfigRows(rows)
+        setConfigState(rows.length ? 'ready' : 'empty')
+      })
+    return () => { active = false }
+  }, [])
+
+  const visibleConfig = configRows.filter((row) => !branchId || row.branch_id === branchId)
   const [shopCode, setShopCode] = useState(() => localStorage.getItem('wg-mobile-shop-code') ?? '')
   const [lastLinkAttempt, setLastLinkAttempt] = useState(() => localStorage.getItem('wg-mobile-link-attempt') ?? '')
   const [linkMessage, setLinkMessage] = useState('')
@@ -1003,6 +1054,41 @@ function SettingsPage({
           <option value="auto">{copy.auto}</option><option value="portrait">{copy.portrait}</option><option value="landscape">{copy.landscape}</option>
         </select>
       </label>
+    </section>
+
+    <section className="settings-section">
+      <h3><Building2 size={17} />{copy.config}</h3>
+      <p className="settings-note">{copy.readOnly}</p>
+      {configState === 'missing' && <p className="settings-note">{copy.configUnavailable}</p>}
+      {configState !== 'missing' && configState !== 'loading' && visibleConfig.length === 0 &&
+        <p className="settings-note">{copy.configEmpty}</p>}
+      {visibleConfig.map((row) => {
+        const settings = row.settings ?? {}
+        const rates = (settings.booking_rates ?? {}) as Record<string, unknown>
+        const receipt = (settings.receipt ?? {}) as Record<string, unknown>
+        const staff = Array.isArray(settings.users) ? settings.users as Record<string, unknown>[] : []
+        const branchName = branches.find((branch) => branch.id === row.branch_id)?.name ?? row.branch_id.slice(0, 8)
+        const price = (value: unknown) => `${Number(value ?? 0).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US')} EGP`
+        return <div key={row.branch_id} className="config-block">
+          <div className="setting-row"><div><Building2 size={17} /><span><strong>{branchName}</strong>
+            <small>{copy.updated}: {row.updated_at ? formatDate(row.updated_at, language) : '—'}</small></span></div></div>
+          <div className="setting-row"><div><span><strong>{copy.place}</strong><small>{String(receipt.business_name ?? '—')}</small></span></div></div>
+          <div className="setting-row"><div><span><strong>{copy.phone}</strong><small dir="ltr">{String(receipt.phone ?? '—')}</small></span></div></div>
+          <div className="setting-row"><div><span><strong>{copy.priceMulti}</strong><small>{price(rates.multi)}</small></span></div></div>
+          <div className="setting-row"><div><span><strong>{copy.priceVisit}</strong><small>{price(rates.per_visit)}</small></span></div></div>
+          <div className="setting-row"><div><span><strong>{copy.priceSingle}</strong><small>{price(rates.individual)}</small></span></div></div>
+          <div className="setting-row"><div><span><strong>{copy.staff}</strong>
+            <small>{staff.length ? `${staff.length}` : copy.staffEmpty}</small></span></div></div>
+          {staff.filter((member) => !member.is_deleted).map((member) => (
+            <div className="setting-row" key={String(member.id ?? member.username)}>
+              <div><span><strong>{String(member.display_name ?? member.username ?? '—')}</strong>
+                <small>{String(member.role ?? '')} · {member.is_active === false ? copy.inactive : copy.active} · {
+                  Array.isArray(member.permissions) && member.permissions.length
+                    ? `${member.permissions.length} ${copy.perms}` : copy.allPerms}</small></span></div>
+            </div>
+          ))}
+        </div>
+      })}
     </section>
 
     <section className="settings-section">

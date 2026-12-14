@@ -53,10 +53,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-VERSION = "2.6.9"
-RELEASE_DATE = "2026-12-12"
+VERSION = "2.6.17"
+RELEASE_DATE = "2026-12-13"
 UPDATE_MANIFEST_URL = "https://we-play.we-gaming.workers.dev/desktop/latest.json"
-UPDATE_INSTALLER_NAME = "WE-Gaming-Setup-2.6.9.exe"
+UPDATE_INSTALLER_NAME = "WE-Gaming-2.6.17-Setup.exe"
 DEFAULT_ACCENT = theme_constants.ACCENT
 BACKUP_INTERVAL_DAYS = 7
 _installed = False

@@ -162,9 +162,39 @@ function mirrorKey(entity: string, id: string | number): string {
   return `${entity}:${String(id)}`
 }
 
+/**
+ * الأوضة أو المستخدم الممسوح من الديسكتوب بياخد علامة «متوقف» بدل ما يختفي
+ * من الموبايل. الجلسات والعمليات القديمة بتفضل زي ما هي.
+ */
+const TOMBSTONE_ENTITIES = new Set(['devices', 'users'])
+
+function tombstoneRow(previous: Record<string, unknown> | undefined, entityId: string | number): Record<string, unknown> {
+  return {
+    ...(previous ?? {}),
+    id: previous?.id ?? entityId,
+    is_active: 0,
+    is_archived: 1,
+    is_deleted: 1,
+  }
+}
+
 function applyLocalChange(store: IDBObjectStore, change: RowChange): void {
   const key = mirrorKey(change.entity, change.entity_id)
   if (change.action === 'delete') {
+    if (TOMBSTONE_ENTITIES.has(change.entity)) {
+      const request = store.get(key)
+      request.onsuccess = () => {
+        const previous = (request.result as MirrorRow | undefined)?.row
+        store.put({
+          key,
+          entity: change.entity,
+          entity_id: change.entity_id,
+          seq: 0,
+          row: tombstoneRow(previous, change.entity_id),
+        } satisfies MirrorRow)
+      }
+      return
+    }
     store.delete(key)
     return
   }
@@ -279,6 +309,16 @@ export async function applyPulledOperations(
         const current = request.result as MirrorRow | undefined
         if (current && current.seq > operation.seq) return
         if (change.action === 'delete') {
+          if (TOMBSTONE_ENTITIES.has(change.entity)) {
+            mirror.put({
+              key,
+              entity: change.entity,
+              entity_id: change.entity_id,
+              seq: operation.seq,
+              row: tombstoneRow(current?.row, change.entity_id),
+            } satisfies MirrorRow)
+            return
+          }
           mirror.delete(key)
           return
         }

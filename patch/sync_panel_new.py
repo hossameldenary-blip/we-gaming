@@ -75,6 +75,9 @@ class SyncPanel(QWidget):
         self.location_button = QPushButton("حفظ الموقع", box)
         self.location_button.clicked.connect(self.on_save_location)
         location_row.addWidget(self.location_button)
+        self.location_update_button = QPushButton("تحديث الموقع", box)
+        self.location_update_button.clicked.connect(self.on_update_location)
+        location_row.addWidget(self.location_update_button)
         inner.addLayout(location_row)
 
         self.error_label = QLabel("", box)
@@ -370,6 +373,23 @@ class SyncPanel(QWidget):
             "تم حفظ موقع الفرع وسيتبعت للسحابة."
             if location else "تم مسح موقع الفرع."
         )
+
+    def on_update_location(self):
+        try:
+            from hossgaming import branchloc
+
+            window = getattr(self, "window", None)
+            if callable(window):
+                window = window()
+            if window is None:
+                window = self
+            branchloc.request_update(window)
+            self.result_label.setText("تم فتح طلب تحديث الموقع.")
+        except Exception as exc:  # noqa: BLE001
+            sync_client.log_debug(self.db, "updating branch location failed", exc)
+            self.result_label.setText(
+                f"تعذر تحديث موقع الفرع: {type(exc).__name__}: {exc}"
+            )
         self.refresh()
 
     def on_save_advanced(self):

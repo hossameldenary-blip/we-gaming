@@ -6,7 +6,8 @@ import {
   Unlock, UserPlus, Users, Wallet, Wifi, WifiOff, X, CalendarClock, CheckCircle2,
   XCircle, Phone, Send, BadgeCheck, Ban, ArrowRight, Download,
 } from 'lucide-react'
-import { activateDevice, explainCloudError, supabase, supabaseReady } from './supabase'
+import { activateDevice, createActivationCode, explainCloudError, listActivationCodes, revokeActivationCode, supabase, supabaseReady } from './supabase'
+import type { ActivationCodeRow } from './supabase'
 import {
   clearLocalDatabase, enqueueOperation, getIdentity, getLocalEvents, getMeta, getMirrorRows,
   getQueuedOperations, openLocalDatabase, saveIdentity, saveSyncMetrics, setMeta, updateQueuedOperation,
@@ -20,7 +21,7 @@ import { createOperation, offsetIso, rowChange, temporaryId } from './operationF
 import { buildFinancialOperation, rebuildFinancialOperation } from './financialOps'
 import { deviceTabItemSnapshot, deviceTabSnapshot, productQuantitySnapshot, sessionSnapshot } from './snapshotFactory'
 import { readSyncSummary, runSync, subscribeToBranch, testConnection } from './syncEngine'
-import { buildRoomAddOperation, buildRoomBookingOperation, buildRoomDeleteOperation } from './roomOps'
+import { buildRoomBookingOperation } from './roomOps'
 import { buildTableCloseOperation, buildTableOpenOperation, buildTableOrderOperation } from './cafeOps'
 import {
   buildCreditOperation, buildCustomerAddOperation, customerBalances, type CustomerBalance,
@@ -28,6 +29,7 @@ import {
 import { roomsOf, type Room } from './rooms'
 import { newId } from './utils.ts'
 import { markWelcomeSeen, resolveWelcome } from './welcome'
+import { useDesktopPresence, type DesktopPresence } from './presence'
 import { clearMode, readMode, saveMode, type AppMode } from './mode'
 import { buildBookingCancelOperation, buildBookingRequestOperation } from './bookingOps'
 import { customerQueueRows, refreshCustomerStatuses, syncCustomerQueue, type QueuedBooking } from './bookingQueue'
@@ -46,7 +48,7 @@ import {
 import type { Entity, Identity, LocalEvent, MirrorRow, QueuedOperation, SyncSummary } from './types'
 
 type Tab = 'home' | 'sessions' | 'orders' | 'payments' | 'inventory' | 'reports' | 'settings'
-type Dialog = 'session' | 'order' | 'payment' | 'expense' | 'advance' | 'withdrawal' | 'balance_add' | 'balance_withdraw' | 'queue' | 'booking' | 'addRoom' | 'table_order' | 'customer_add' | 'credit_charge' | 'credit_payment' | null
+type Dialog = 'session' | 'order' | 'payment' | 'expense' | 'advance' | 'withdrawal' | 'balance_add' | 'balance_withdraw' | 'queue' | 'booking' | 'table_order' | 'customer_add' | 'credit_charge' | 'credit_payment' | null
 type Area = 'hall' | 'cafe'
 type ViewData = {
   rows: MirrorRow[]
@@ -203,6 +205,8 @@ function normalizeRole(role: string): string {
 export default function App() {
   const [mode, setMode] = useState<AppMode | null>(() => readMode())
   const [identity, setIdentity] = useState<Identity | null>(() => readStoredSession()?.identity ?? null)
+  // حالة الديسكتوب الحقيقية (نبضة من السحابة) — بتتحدث كل 30 ثانية ولما التطبيق يرجع للمقدمة.
+  const { presence } = useDesktopPresence(identity?.branch_id ?? null)
   const [pendingBookings, setPendingBookings] = useState<BookingRow[]>([])
   const [bookingMuted, setBookingMuted] = useState(false)
   const [data, setData] = useState<ViewData>(EMPTY_DATA)
@@ -215,9 +219,6 @@ export default function App() {
   const [tableOrderTab, setTableOrderTab] = useState<Record<string, unknown> | null>(null)
   const [creditCustomer, setCreditCustomer] = useState<CustomerBalance | null>(null)
   const [syncedSettings, setSyncedSettings] = useState<Record<string, unknown>>({})
-  const [addRoomError, setAddRoomError] = useState('')
-  const [newRoomName, setNewRoomName] = useState('')
-  const [newRoomRate, setNewRoomRate] = useState('25')
   const [loading, setLoading] = useState(() => readStoredSession() === null)
   const [busy, setBusy] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
@@ -621,38 +622,6 @@ export default function App() {
     })
     await finishLocalOperation(operation, `تم حفظ حجز ${room.name} وسيُرسل عند الاتصال.`)
     setBookingRoom(null)
-  }
-
-  async function addRoom(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!identity) return
-    const name = newRoomName.trim()
-    const rate = Number(newRoomRate)
-    if (!name) {
-      setAddRoomError('اكتب اسم الأوضة.')
-      return
-    }
-    if (!Number.isFinite(rate) || rate <= 0) {
-      setAddRoomError('اكتب سعر ساعة صحيح.')
-      return
-    }
-    const operation = buildRoomAddOperation({ identity, name, hourlyRate: rate })
-    setNewRoomName('')
-    setNewRoomRate('25')
-    await finishLocalOperation(operation, `تم حفظ ${name} وسيُرسل عند الاتصال.`)
-  }
-
-  async function deleteRoom(room: Room) {
-    if (!identity) return
-    const openSession = room.session && (room.session.status === 'running' || room.session.status === 'paused' || room.session.status === 'open')
-    if (openSession) {
-      setError('لا يمكن حذف أوضة عليها جلسة مفتوحة.')
-      return
-    }
-    const confirmed = window.confirm(`حذف ${room.name}؟`)
-    if (!confirmed) return
-    const operation = buildRoomDeleteOperation({ deviceId: room.id })
-    await finishLocalOperation(operation, `تم حفظ حذف ${room.name} وسيُرسل عند الاتصال.`)
   }
 
   async function openTable(table: Record<string, unknown>) {
@@ -1071,9 +1040,9 @@ export default function App() {
               )}
             </div>
           </div>
-          <div className={`connection-pill ${connected ? 'is-online' : 'is-offline'}`}>
+          <div className={`connection-pill ${presence.online ? 'is-online' : 'is-offline'}`} title={connectionText}>
             <span className="status-dot" />
-            <span>{connected ? 'متصل' : 'غير متصل'}</span>
+            <span>{presence.online ? 'متصل' : 'غير متصل'}</span>
           </div>
         </div>
         <div className="welcome-bar" role="status" aria-label={`مرحبًا ${greetingName}`}>
@@ -1096,6 +1065,15 @@ export default function App() {
           )}
         </div>
       </header>
+
+      {mode === 'owner' && (
+        <p className={`desktop-line ${presence.online ? 'is-online' : 'is-offline'}`}>
+          <span className={presence.online ? 'dot-online' : 'dot-offline'} />
+          {presence.online
+            ? 'الديسكتوب متصل دلوقتي'
+            : presence.lastSeenAt ? `الديسكتوب غير متصل — آخر ظهور ${formatTime(presence.lastSeenAt)}` : 'الديسكتوب غير متصل — مفيش نبضة لسه'}
+        </p>
+      )}
 
       {pendingBookings.length > 0 && (
         <div className="booking-admin-banner" role="status">
@@ -1121,6 +1099,7 @@ export default function App() {
             summary={summary}
             connected={connected}
             connectionText={connectionText}
+            presence={presence}
             pendingCount={pendingCount}
             busy={busy}
             lastCash={lastCash}
@@ -1147,8 +1126,7 @@ export default function App() {
             onOpen={() => setDialog('session')}
             onClose={(row) => void closeSession(row)}
             rooms={rooms}
-            onAddRoom={() => { setAddRoomError(''); setDialog('addRoom') }}
-            onDeleteRoom={(room) => void deleteRoom(room)}
+            readOnlyNote="الأوض بتتضاف وتتعدل من برنامج الكمبيوتر بس. التعديل من هنا مقفول."
             onBook={(room) => {
               setBookingError('')
               setBookingRoom(room)
@@ -1332,31 +1310,6 @@ export default function App() {
               </button>
             </form>
           )}
-          {dialog === 'addRoom' && (
-            <form className="stack-form" onSubmit={(event) => void addRoom(event)}>
-              <label htmlFor="new-room-name">اسم الأوضة</label>
-              <input
-                id="new-room-name"
-                value={newRoomName}
-                onChange={(event) => setNewRoomName(event.target.value)}
-                required
-                placeholder="مثال: PS5-1"
-              />
-              <label htmlFor="new-room-rate">سعر الساعة</label>
-              <input
-                id="new-room-rate"
-                type="number"
-                min="1"
-                value={newRoomRate}
-                onChange={(event) => setNewRoomRate(event.target.value)}
-                required
-              />
-              {addRoomError && <p className="inline-error" role="alert">{addRoomError}</p>}
-              <button type="submit" className="primary-button full-button" disabled={busy}>
-                {busy ? 'جارٍ الإضافة...' : 'تأكيد الإضافة'}
-              </button>
-            </form>
-          )}
           {dialog === 'queue' && (
             <QueueScreen
               queued={data.queued}
@@ -1374,7 +1327,6 @@ export default function App() {
 function dialogTitle(dialog: Dialog): string {
   if (dialog === 'session') return 'فتح جلسة'
   if (dialog === 'booking') return 'حجز أوضة'
-  if (dialog === 'addRoom') return 'إضافة أوضة'
   if (dialog === 'order') return 'طلب جديد'
   if (dialog === 'payment') return 'تحصيل دفعة'
   if (dialog === 'advance') return 'سلفة'
@@ -1428,7 +1380,7 @@ function Segmented<T extends string>({
 }
 
 function HomeScreen({
-  data, shift, openShift, summary, connected, connectionText, pendingCount, busy, lastCash, minimumHour,
+  data, shift, openShift, summary, connected, connectionText, presence, pendingCount, busy, lastCash, minimumHour,
   sessionAlerts, stockAlerts, dailySummary, onUndo, onSync, onOpen, onArea,
 }: {
   data: ViewData
@@ -1437,6 +1389,7 @@ function HomeScreen({
   summary: SyncSummary | null
   connected: boolean
   connectionText: string
+  presence: DesktopPresence
   pendingCount: number
   busy: boolean
   lastCash: { amount: number; note: string; at: number } | null
@@ -1455,7 +1408,6 @@ function HomeScreen({
     .filter((row) => elapsedSeconds(row) > 2 * 3600)
   const lowStock = entityRows(data, 'products')
     .filter((row) => tracksStock(row) && asNumber(row.quantity) <= 5)
-  const lastDesktop = summary?.last_pull_at ?? summary?.last_push_at
   const [showDaily, setShowDaily] = useState(() => {
     try { return localStorage.getItem('wg-daily-summary') !== new Date().toDateString() } catch { return true }
   })
@@ -1497,10 +1449,12 @@ function HomeScreen({
         </div>
         {summary?.warning && <p className="blocked-hint">{summary.warning}</p>}
         <div className="desktop-presence">
-          <span className={lastDesktop && Date.now() - Date.parse(lastDesktop) < 3 * 60_000 ? 'dot-online' : 'dot-offline'} />
-          {lastDesktop && Date.now() - Date.parse(lastDesktop) < 3 * 60_000
+          <span className={presence.online ? 'dot-online' : 'dot-offline'} />
+          {presence.online
             ? 'الكمبيوتر: متصل الآن'
-            : `آخر ظهور: منذ ${lastDesktop ? formatTime(lastDesktop) : '—'}`}
+            : presence.lastSeenAt
+              ? `الكمبيوتر: غير متصل — آخر ظهور ${formatTime(presence.lastSeenAt)}`
+              : 'الكمبيوتر: غير متصل — مفيش نبضة لسه'}
         </div>
         {pendingCount > 0 && (
           <div className="sync-warning-strip">
@@ -1665,7 +1619,7 @@ function QuickAction({
 }
 
 function SessionsScreen({
-  data, area, shiftReady, within, onArea, onOpen, onClose, rooms, onBook, onAddRoom, onDeleteRoom,
+  data, area, shiftReady, within, onArea, onOpen, onClose, rooms, onBook, readOnlyNote,
   onOpenTable, onAddTableItem, onCloseTable,
 }: {
   data: ViewData
@@ -1677,8 +1631,7 @@ function SessionsScreen({
   onClose: (row: Record<string, unknown>) => void
   rooms: Room[]
   onBook: (room: Room) => void
-  onAddRoom: () => void
-  onDeleteRoom: (room: Room) => void
+  readOnlyNote: string
   onOpenTable: (table: Record<string, unknown>) => void
   onAddTableItem: (tab: Record<string, unknown>) => void
   onCloseTable: (tab: Record<string, unknown>) => void
@@ -1718,10 +1671,8 @@ function SessionsScreen({
           <section className="rooms-block">
             <div className="section-title-row">
               <h2>الأوض</h2>
-              <button className="primary-button compact-button" type="button" onClick={onAddRoom}>
-                <Plus size={16} /> إضافة أوضة
-              </button>
             </div>
+            <p className="form-note">{readOnlyNote}</p>
             {rooms.length === 0 ? (
               <p className="empty-inline">مفيش أوض ظاهرة لسه. اعمل مزامنة بعد أول جلسة من الديسكتوب.</p>
             ) : (
@@ -1748,13 +1699,6 @@ function SessionsScreen({
                           onClick={() => onBook(room)}
                         >
                           بدء
-                        </button>
-                        <button
-                          className="room-button room-button-delete"
-                          type="button"
-                          onClick={() => onDeleteRoom(room)}
-                        >
-                          حذف
                         </button>
                       </div>
                     )}
@@ -2468,6 +2412,21 @@ function SettingsScreen({
   const receipt = (syncedSettings.receipt ?? {}) as Record<string, unknown>
   const users = Array.isArray(syncedSettings.users) ? syncedSettings.users as Record<string, unknown>[] : []
   const logoData = typeof syncedSettings.logo_data === 'string' ? syncedSettings.logo_data : ''
+  const isOwner = identity.role === 'owner'
+  const [codes, setCodes] = useState<ActivationCodeRow[]>([])
+  const [codeLabel, setCodeLabel] = useState('')
+  const [codeRole, setCodeRole] = useState('staff')
+  const [codeDuration, setCodeDuration] = useState<'month' | '3months' | 'year' | 'lifetime'>('month')
+  const [codeMax, setCodeMax] = useState(1)
+  const [newCode, setNewCode] = useState('')
+  const [codeError, setCodeError] = useState('')
+  const [codeBusy, setCodeBusy] = useState(false)
+  useEffect(() => {
+    if (!isOwner) return
+    let active = true
+    listActivationCodes().then((rows) => { if (active) setCodes(rows) }).catch((e) => { if (active) setCodeError(String(e?.message ?? e)) })
+    return () => { active = false }
+  }, [isOwner])
   return (
     <>
       <PageHeading title="الإعدادات" subtitle="الحساب والوردية والمزامنة والعرض" />
@@ -2527,6 +2486,65 @@ function SettingsScreen({
           <p className="form-note">الموقع اللي بتحدده من برنامج الكمبيوتر بيظهر هنا تلقائيًا بعد المزامنة. التعديل من هنا محلي على التليفون لحد ما الكمبيوتر يبعت موقع جديد.</p>
         </div>
       </section>
+      {isOwner && (
+        <section className="card settings-section">
+          <div className="settings-title"><ShieldCheck size={19} /><h2>الأكواد</h2></div>
+          <p className="form-note">إنشاء وإلغاء أكواد التفعيل. يظهر هذا القسم للمالك فقط.</p>
+          {codeError && <p className="blocked-hint">{codeError}</p>}
+          {newCode && (
+            <div className="stack-form">
+              <label>الكود (انسخه الآن، لن يظهر مرة أخرى)</label>
+              <input value={newCode} readOnly />
+              <button className="primary-button full-button" onClick={() => { navigator.clipboard?.writeText(newCode) }}>نسخ</button>
+            </div>
+          )}
+          <div className="stack-form">
+            <label>العنوان</label>
+            <input value={codeLabel} onChange={(e) => setCodeLabel(e.target.value)} />
+            <label>الدور</label>
+            <select value={codeRole} onChange={(e) => setCodeRole(e.target.value)}>
+              <option value="owner">owner</option>
+              <option value="staff">staff</option>
+              <option value="customer">customer</option>
+            </select>
+            <label>المدة</label>
+            <select value={codeDuration} onChange={(e) => setCodeDuration(e.target.value as any)}>
+              <option value="month">شهر</option>
+              <option value="3months">3 شهور</option>
+              <option value="year">سنة</option>
+              <option value="lifetime">بدون</option>
+            </select>
+            <label>عدد الأجهزة</label>
+            <input type="number" min={1} value={codeMax} onChange={(e) => setCodeMax(Number(e.target.value) || 1)} />
+            <button className="primary-button full-button" disabled={codeBusy || !codeLabel.trim()} onClick={async () => {
+              setCodeBusy(true); setCodeError(''); setNewCode('')
+              try {
+                const c = await createActivationCode(codeLabel.trim(), codeRole, codeDuration, codeMax)
+                setNewCode(c)
+                setCodes(await listActivationCodes())
+              } catch (e: any) {
+                const msg = String(e?.message ?? e)
+                setCodeError(/too many/i.test(msg) ? 'حاولت كتير استنى شوية' : msg)
+              } finally { setCodeBusy(false) }
+            }}>إنشاء كود</button>
+          </div>
+          <div className="stack-form">
+            <h3>الأكواد الموجودة</h3>
+            {codes.length === 0 && <p className="muted">لا توجد أكواد.</p>}
+            {codes.map((c) => (
+              <div key={c.id} className="settings-row">
+                <span>{c.label} · {c.role} · {c.devices_used}/{c.max_devices} · {c.status}</span>
+                {c.status === 'active' && (
+                  <button className="outline-button" onClick={async () => {
+                    try { await revokeActivationCode(c.id); setCodes(await listActivationCodes()) }
+                    catch (e: any) { setCodeError(String(e?.message ?? e)) }
+                  }}>إلغاء</button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="card settings-section">
         <div className="settings-title"><LogOut size={19} /><h2>تسجيل الخروج</h2></div>
         <p className="form-note">لو معاك أكتر من كود تفعيل، سجّل الخروج وهترجع لشاشة الكود عشان تدخل بكود تاني. الخروج بيمسح الجلسة والتفعيل المحلي وبيانات الفرع من الموبايل.</p>
@@ -3168,6 +3186,9 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [installOpen, setInstallOpen] = useState(false)
+  // الحجز مقفول لو الديسكتوب مش شغال — نفس الحساب اللي في شاشات المالك.
+  const gateBranch = rooms[0]?.branch_id ?? readCachedRooms()[0]?.branch_id ?? null
+  const { presence: desktopPresence } = useDesktopPresence(gateBranch)
 
   const reloadRequests = useCallback(async () => {
     const queued = await customerQueueRows()
@@ -3346,6 +3367,14 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
         </section>
       )}
 
+      {!desktopPresence.online ? (
+        <section className="customer-gate customer-locked" key="locked" role="status">
+          <span className="customer-locked-icon"><Lock size={22} /></span>
+          <h2>الحجز مقفول دلوقتي</h2>
+          <p>بنفتح تاني أول ما المكان يبقى جاهز. لو محتاج أوضة حالاً، كلمنا.</p>
+        </section>
+      ) : (
+      <div className="customer-gate" key="open">
       <section className="card customer-rooms-card">
         <div className="card-heading"><h2>الأوض المتاحة</h2><span>{formatNumber(rooms.length, 0)}</span></div>
         {loadingRooms && rooms.length === 0 && <p className="muted">جارٍ تحميل الأوض…</p>}
@@ -3379,6 +3408,8 @@ function CustomerApp({ onExit }: { onExit: () => void }) {
           <Send size={17} /> {busy ? 'جارٍ الحفظ…' : 'ابعت طلب الحجز'}
         </button>
       </form>
+      </div>
+      )}
 
       <section className="card customer-requests">
         <div className="card-heading">

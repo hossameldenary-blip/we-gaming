@@ -1,0 +1,9 @@
+﻿page title: 'الأجهزة' onscreen=True
+user chip: 'وردية abdo · فتح 14/10 16:59 · إيراد 191.11 ج.م' onscreen=True
+clock: '02:16 ص' onscreen=True
+stamp: 'بيانات الغرفة وإدارة الجلسة والطلبات.' onscreen=True
+Ø³Ù„ÙØ©: opened [أونلاين: متوقف]
+Ø³Ø­Ø¨ ØµÙ†Ù: opened [أونلاين: متوقف]
+ØªØ³Ø¬ÙŠÙ„ Ø§Ù„Ø®Ø±ÙˆØ¬: clicked, no window opened
+tools: 0
+done

@@ -4,7 +4,7 @@ import test from 'node:test'
 import {
   applyPulledOperations, enqueueOperation, getMeta, getMirrorRows, getQueuedOperations,
 } from '../src/localDb.ts'
-import { buildRoomAddOperation, buildRoomBookingOperation, buildRoomDeleteOperation } from '../src/roomOps.ts'
+import { buildRoomBookingOperation } from '../src/roomOps.ts'
 import { buildTableCloseOperation, buildTableOpenOperation, buildTableOrderOperation } from '../src/cafeOps.ts'
 import { buildCreditOperation, buildCustomerAddOperation, customerBalances } from '../src/customerOps.ts'
 
@@ -14,25 +14,40 @@ const identity = {
 }
 const row = (entity, value) => ({ key: `${entity}:${value.id}`, entity, entity_id: String(value.id), seq: 0, row: value })
 
-test('room booking, add, and delete stay in the outbox without a network call', async () => {
+test('room booking stays in the outbox without a network call', async () => {
   const booking = buildRoomBookingOperation({
     identity, roomId: 4, roomName: 'أوضة 4', customerName: 'عميل',
     startedAt: '2026-12-11T20:00:00+02:00', hourlyRate: 40, shiftId: 90,
   })
-  const added = buildRoomAddOperation({ identity, name: 'أوضة 9', hourlyRate: 30 })
-  const removed = buildRoomDeleteOperation({ deviceId: 9 })
   await enqueueOperation(booking)
-  await enqueueOperation(added)
-  await enqueueOperation(removed)
 
   const queued = await getQueuedOperations()
   assert.equal(queued.some((operation) => operation.op_id === booking.op_id), true)
-  assert.equal(queued.some((operation) => operation.op_id === added.op_id), true)
-  assert.equal(queued.some((operation) => operation.op_id === removed.op_id), true)
   const rows = await getMirrorRows('sessions')
   assert.equal(rows.some((item) => item.entity_id === String(booking.changes[0].snapshot.id)), true)
+})
+
+test('a room deleted on the desktop stays as an inactive row', async () => {
+  await applyPulledOperations([{
+    op_id: 'room-insert', seq: 500, kind: 'device_add', payload: {}, status: 'applied',
+    created_at: '2026-12-11T19:00:00+02:00',
+    changes: [{
+      position: 0, entity: 'devices', entity_id: '9', action: 'insert',
+      snapshot: { id: 9, name: 'أوضة 9', hourly_rate: 30, is_active: 1, is_archived: 0 },
+    }],
+  }], 'branch', 1)
+  await applyPulledOperations([{
+    op_id: 'room-delete', seq: 501, kind: 'device_delete', payload: {}, status: 'applied',
+    created_at: '2026-12-11T19:05:00+02:00',
+    changes: [{ position: 0, entity: 'devices', entity_id: '9', action: 'delete', snapshot: { id: 9 } }],
+  }], 'branch', 2)
+
   const devices = await getMirrorRows('devices')
-  assert.equal(devices.some((item) => item.row.name === 'أوضة 9'), true)
+  const deleted = devices.find((item) => item.entity_id === '9')
+  assert.equal(Boolean(deleted), true)
+  assert.equal(Number(deleted.row.is_archived), 1)
+  assert.equal(Number(deleted.row.is_active), 0)
+  assert.equal(deleted.row.name, 'أوضة 9')
 })
 
 test('cafe open, add item, and close produce journaled operations and balances', async () => {

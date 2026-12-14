@@ -32,7 +32,6 @@ from __future__ import annotations
 
 from . import theme_constants
 
-from . import theme
 
 import sys
 
@@ -47,6 +46,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QTableWidget,
     QVBoxLayout,
+    QWidget,
 )
 
 MODULE_NAME = "roomui"
@@ -81,22 +81,43 @@ CATEGORY_CHIP_HEIGHT = 28
 CATEGORY_CHIP_WIDTH = 120
 
 # --- detail page ---------------------------------------------------------
-DEVICE_COLUMN = 236
-ACTIONS_COLUMN = 276
-# ميزانية عمود الإجراءات: 10 أزرار + 4 عناوين لازم يقعدوا في ~500 بكسل، لأن
-# صفحة التفاصيل كلها متاح لها 699 في نافذة المحل 1312x824.
-ACTION_SPACING = 3
-ACTION_BUTTON_HEIGHT = 36
-ACTION_CAPTION_HEIGHT = 15
-ACTION_MARGIN_V = 6
-INFO_ROW_HEIGHT = 22
-SESSION_ROW_HEIGHT = 22
-HERO_HEIGHT = 60
+# أربع مستويات على عرض المحتوى. 900 هو أقل عرض بيدخل مستوى 0، وكل ما العرض
+# يكبر بيطلع مستوى. كل رقم في الشاشة (هامش، مسافة، ارتفاع سطر، حد أدنى لعمود)
+# بيتقرا من الجدول ده بس — فمافيش رقم مكتوب مرتين ولا حسابين لنفس القيمة.
+LEVEL_MIN_WIDTH = 900
+LEVEL_WIDTHS = (900, 1000, 1200, 1400)
+
+LEVELS = (
+    # مستوى 0 — أضيق محتوى (900)
+    {"device": 204, "actions": 232, "pad_h": 14, "pad_v": 14, "gap": 4,
+     "row": 22, "hero": 60, "hero_font": 22, "button": 34, "caption": 15,
+     "action_gap": 2, "title": 24, "table_header": 28, "table_row": 32},
+    # مستوى 1 — نافذة المحل العادية (~1050 من المحتوى)
+    {"device": 220, "actions": 252, "pad_h": 14, "pad_v": 14, "gap": 5,
+     "row": 23, "hero": 68, "hero_font": 24, "button": 36, "caption": 15,
+     "action_gap": 3, "title": 26, "table_header": 29, "table_row": 33},
+    # مستوى 2
+    {"device": 236, "actions": 276, "pad_h": 14, "pad_v": 14, "gap": 6,
+     "row": 24, "hero": 74, "hero_font": 26, "button": 38, "caption": 16,
+     "action_gap": 3, "title": 28, "table_header": 30, "table_row": 34},
+    # مستوى 3 — شاشة واسعة
+    {"device": 248, "actions": 288, "pad_h": 14, "pad_v": 14, "gap": 8,
+     "row": 26, "hero": 82, "hero_font": 28, "button": 40, "caption": 17,
+     "action_gap": 4, "title": 30, "table_header": 32, "table_row": 36},
+)
+
+# الأسماء القديمة محفوظة: كود تاني في المشروع بيسأل عليها.
+DEVICE_COLUMN = LEVELS[2]["device"]
+ACTIONS_COLUMN = LEVELS[2]["actions"]
+ACTION_SPACING = LEVELS[2]["action_gap"]
+ACTION_BUTTON_HEIGHT = LEVELS[2]["button"]
+ACTION_CAPTION_HEIGHT = LEVELS[2]["caption"]
+ACTION_MARGIN_V = LEVELS[2]["pad_v"]
+INFO_ROW_HEIGHT = LEVELS[2]["row"]
+SESSION_ROW_HEIGHT = LEVELS[2]["row"]
+HERO_HEIGHT = LEVELS[2]["hero"]
 DEPOSIT_TABLE_MIN = 48
-DEPOSIT_TABLE_MAX = 96
 ORDERS_TABLE_MIN = 92
-TABLE_ROW_HEIGHT = 34
-TABLE_HEADER_HEIGHT = 30
 
 # Session control first, then money, then the close-out, then maintenance.
 # Matched by substring because the vendor rewrites some captions at run time
@@ -278,59 +299,56 @@ DETAIL_QSS = """
 * {
     font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
 }
+QWidget {
+    background-color: #070D1A;
+}
 QFrame#DeviceDetailCard {
-    background-color: #1A1F35;
-    border: 1px solid #2A3150;
+    background-color: #0D1626;
+    border: 1px solid #1C2A44;
     border-radius: 14px;
+    padding: 14px;
 }
 QLabel#RoomSectionTitle {
-    color: #F8FAFC;
+    color: %(text_main)s;
     font-size: 15px;
     font-weight: 700;
     padding-bottom: 2px;
 }
 QLabel#RoomActionCaption {
-    color: #6C5CE7;
-    background-color: rgba(108, 92, 231, 0.14);
+    color: %(accent_soft)s;
+    background-color: %(active_fill)s;
     border: none;
-    border-right: 3px solid #6C5CE7;
+    border-right: 3px solid %(accent_soft)s;
     border-radius: 8px;
-    padding: 2px 8px;
+    padding: 0 8px;
     font-size: 13px;
     font-weight: 700;
 }
 QLabel#RoomInfoRow {
-    color: #E2E8F0;
+    color: %(row_text)s;
     font-size: 13px;
     padding: 0 2px;
 }
-QLabel#DeviceTime {
-    color: #F8FAFC;
-    background-color: #0F1220;
-    border: 1px solid #2A3150;
-    border-radius: 14px;
-    font-family: "Cairo", "Noto Sans Arabic", "Segoe UI", "Tahoma", "Arial";
-    font-size: 28px;
-    font-weight: 700;
-    padding: 6px 10px;
-}
 QTableWidget {
-    background-color: #0F1220;
-    alternate-background-color: #151A2E;
-    border: 1px solid #2A3150;
-    border-radius: 14px;
+    background-color: %(table_bg)s;
+    alternate-background-color: %(table_alt)s;
+    border: 1px solid %(card_border)s;
+    border-radius: 12px;
     gridline-color: transparent;
-    color: #F8FAFC;
+    color: %(text_main)s;
     font-size: 13px;
 }
 QTableWidget::item { padding: 4px 8px; border: none; }
-QTableWidget::item:selected { background-color: rgba(108, 92, 231, 0.28); color: #F8FAFC; }
+QTableWidget::item:selected {
+    background-color: %(active_fill)s;
+    color: %(text_main)s;
+}
 QHeaderView::section {
-    background-color: #151A2E;
+    background-color: %(table_alt)s;
     border: none;
-    border-bottom: 1px solid #2A3150;
+    border-bottom: 1px solid %(card_border)s;
     padding: 5px 8px;
-    color: #9AA3BD;
+    color: %(header_text)s;
     font-size: 13px;
     font-weight: 700;
 }
@@ -342,7 +360,62 @@ QTableWidget QPushButton {
     font-size: 13px;
     font-weight: 700;
 }
-"""
+QFrame#RoomFigureCell {
+    background-color: #0A1424;
+    border: 1px solid #17253D;
+    border-radius: 10px;
+}
+QFrame#RoomFigureCell[tinted="true"] {
+    background-color: #0F2A32;
+    border: 1px solid #1E5A63;
+}
+QLabel#RoomFigureLabel {
+    color: #6B80A0;
+    font-size: 10px;
+    font-weight: 400;
+    background: transparent;
+    border: none;
+}
+QLabel#RoomFigureLabel[tinted="true"] { color: #7DD3FC; }
+QLabel#RoomFigureValue {
+    color: #EAF2FF;
+    font-size: 15px;
+    font-weight: 700;
+    background: transparent;
+    border: none;
+}
+QLabel#RoomFigureValue[tinted="true"] {
+    color: #A7F3D0;
+    font-size: 19px;
+    font-weight: 700;
+}
+""" % {
+    "card_bg": theme_constants.CARD_BG,
+    "card_border": theme_constants.CARD_BORDER,
+    "radius": theme_constants.CARD_RADIUS,
+    "text_main": theme_constants.TEXT_MAIN,
+    "accent_soft": theme_constants.ICON_ACTIVE,
+    "active_fill": theme_constants.ACTIVE_FILL,
+    "row_text": theme_constants.MUTED_STRONG,
+    "table_bg": theme_constants.TRAY_FILL,
+    "table_alt": theme_constants.CAPSULE_FILL,
+    "header_text": theme_constants.VERSION_TEXT,
+}
+
+
+def _hero_qss(metrics) -> str:
+    """لوحة الوقت: خط ثابت العرض، ولون الساعة #38BDF8، بدون لوحة زرقاء."""
+    return (
+        "QLabel#DeviceTime {"
+        " color: #38BDF8;"
+        " background-color: transparent;"
+        " border: none;"
+        " font-family: \"Consolas\", \"Cairo\", monospace;"
+        " font-size: 50px;"
+        " font-weight: 700;"
+        " padding: 2px 10px;"
+        "}"
+    )
 
 ACTION_QSS = """
 QPushButton {
@@ -358,23 +431,22 @@ QPushButton {
 ACCENT_QSS = """
 QPushButton#SessionTimeEdit {
     min-height: 0px;
-    background-color: #6C5CE7;
-    border: 1px solid #6C5CE7;
+    background-color: #12203C;
+    border: 1px solid #24406E;
     border-radius: 10px;
-    color: #ffffff;
-    font-size: 13px;
+    color: #DCE8FF;
+    font-size: 12.5px;
     font-weight: 700;
     padding-top: 4px;
     padding-bottom: 4px;
 }
-QPushButton#SessionTimeEdit:hover { background-color: #7D6FF0; }
-QPushButton#SessionTimeEdit:pressed { background-color: #5848D6; }
 QPushButton#SessionTimeEdit:disabled {
-    background-color: #1E213A;
-    border-color: #2E3454;
-    color: #6B7394;
+    background-color: #14182B;
+    border-color: #242A44;
+    color: #5E6884;
 }
 """
+
 
 
 def _log(*parts: object) -> None:
@@ -818,7 +890,20 @@ def _dress_dashboard(page) -> None:
 # --------------------------------------------------------------------------
 # detail page
 # --------------------------------------------------------------------------
-def _balance_columns(page) -> None:
+def _level(width: int) -> int:
+    """مستوى الشاشة من عرض المحتوى: 0 لأقل من 1000، و3 من 1400 وطالع."""
+    level = 0
+    for index, minimum in enumerate(LEVEL_WIDTHS):
+        if width >= minimum:
+            level = index
+    return level
+
+
+def _metrics(page) -> dict:
+    return LEVELS[_level(int(page.width()))]
+
+
+def _balance_columns(page, metrics) -> None:
     grid = getattr(page, "info_grid", None)
     if grid is None:
         return
@@ -826,10 +911,10 @@ def _balance_columns(page) -> None:
     grid.setColumnStretch(0, 0)
     grid.setColumnStretch(1, 1)
     grid.setColumnStretch(2, 0)
-    grid.setColumnMinimumWidth(0, DEVICE_COLUMN)
-    grid.setColumnMinimumWidth(2, ACTIONS_COLUMN)
-    grid.setHorizontalSpacing(10)
-    grid.setVerticalSpacing(10)
+    grid.setColumnMinimumWidth(0, metrics["device"])
+    grid.setColumnMinimumWidth(2, metrics["actions"])
+    grid.setHorizontalSpacing(metrics["gap"] + 4)
+    grid.setVerticalSpacing(metrics["gap"] + 4)
 
 
 def _stack_orders(page) -> None:
@@ -892,7 +977,7 @@ def _group_of(button) -> int:
     return len(ACTION_GROUPS)
 
 
-def _caption(card, text: str) -> QLabel:
+def _caption(card, text: str, metrics) -> QLabel:
     captions = getattr(card, "_roomui_captions", None)
     if captions is None:
         captions = {}
@@ -902,32 +987,99 @@ def _caption(card, text: str) -> QLabel:
         label = QLabel(text, card)
         label.setObjectName("RoomActionCaption")
         captions[text] = label
-    label.setFixedHeight(ACTION_CAPTION_HEIGHT)
+    # ارتفاع السطر من خط الليبل نفسه: لو الخط أكبر من رقم الجدول بيتوسّع،
+    # والا النص بيتقص ويبان كأن الكابشن مش موجود.
+    label.setFixedHeight(max(metrics["caption"], label.fontMetrics().height() + 2))
+    label.setStyleSheet(
+        "color: #8ECBFF; background-color: #0E1D3B; border: none;"
+        " border-right: 3px solid #8ECBFF; border-radius: 8px;"
+        " padding: 0 8px; font-size: 13px; font-weight: 700;"
+    )
+    label.setGraphicsEffect(None)
+    label.show()
     return label
 
 
-def _style_action(button) -> None:
-    button.setStyleSheet(ACTION_QSS)
-    button.setMinimumHeight(ACTION_BUTTON_HEIGHT)
-    button.setMaximumHeight(ACTION_BUTTON_HEIGHT)
+def _button_height(text: str) -> int:
+    return 70 if "بدء" in (text or "") else 40
+
+
+def _button_qss(text: str, height: int) -> str:
+    t = text or ""
+    if "بدء" in t:
+        fill, border, color, font = "#0E9F6E", "#34D399", "#FFFFFF", 15
+    elif "إضافة طلب" in t:
+        fill, border, color, font = "#0E2E24", "#1E5540", "#6EE7A8", 12.5
+    elif "إيقاف" in t or "صيانة" in t:
+        fill, border, color, font = "#2A2213", "#5A4620", "#FBBF24", 12.5
+    elif "إنهاء" in t:
+        fill, border, color, font = "#2A1620", "#5A2430", "#FCA5A5", 12.5
+    else:
+        fill, border, color, font = "#12203C", "#24406E", "#DCE8FF", 12.5
+    return (
+        "QPushButton {"
+        " min-height: %dpx; max-height: %dpx;"
+        " border-radius: 10px;"
+        " background-color: %s;"
+        " border: 1px solid %s;"
+        " color: %s;"
+        " font-size: %spx;"
+        " font-weight: 700;"
+        " padding: 0 10px;"
+        "}"
+    ) % (height, height, fill, border, color, font)
+
+
+def _style_action(button, metrics) -> None:
+    text = button.text()
+    height = _button_height(text)
+    button.setStyleSheet(_button_qss(text, height))
+    button.setMinimumHeight(height)
+    button.setMaximumHeight(height)
     button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     button.setIconSize(QSize(16, 16))
+    button.setGraphicsEffect(None)
+    button.setCursor(Qt.CursorShape.ArrowCursor)
+    button._premium_hover_feedback = _NO_HOVER
 
 
-def _regroup_actions(card, buttons) -> None:
+class _NoHover:
+    def eventFilter(self, *args, **kwargs):
+        return False
+
+
+_NO_HOVER = _NoHover()
+
+
+def _regroup_actions(card, buttons, metrics) -> None:
     layout = card.layout()
     title = layout.itemAt(0).widget()
+    # Delete stale primary captions from previous passes completely.
+    for stale in list(card.findChildren(QLabel, "RoomPrimaryCaption")):
+        stale.hide()
+        stale.setParent(None)
+        stale.deleteLater()
+    card._roomui_primary_caption = None
     for widget in _widgets(layout):
         if widget is not title:
+            widget.hide()
+            widget.setGraphicsEffect(None)
             layout.removeWidget(widget)
     while layout.count() > 1:
         layout.takeAt(layout.count() - 1)
 
-    layout.setSpacing(ACTION_SPACING)
-    layout.setContentsMargins(12, ACTION_MARGIN_V, 12, ACTION_MARGIN_V)
+    layout.setSpacing(metrics["action_gap"])
+    layout.setContentsMargins(metrics["pad_h"], metrics["pad_v"],
+                              metrics["pad_h"], metrics["pad_v"])
     title.setObjectName("RoomSectionTitle")
-    title.setFixedHeight(28)
+    title.setFixedHeight(metrics["title"])
+    title.setStyleSheet(
+        "color: #F4F8FF; font-size: 15px; font-weight: 700;"
+        " background: transparent; border: none;"
+    )
+    title.setGraphicsEffect(None)
 
+    caption_height = 0
     buckets: list[list] = [[] for _ in range(len(ACTION_GROUPS) + 1)]
     for button in buttons:
         buckets[_group_of(button)].append(button)
@@ -936,14 +1088,35 @@ def _regroup_actions(card, buttons) -> None:
         bucket = buckets[index]
         if not bucket:
             continue
-        caption = _caption(card, group[0])
+        caption = _caption(card, group[0], metrics)
+        caption_height = caption.height()
+        caption.show()
         layout.removeWidget(caption)
         layout.addWidget(caption)
         for button in bucket:
-            _style_action(button)
+            _style_action(button, metrics)
+            button.show()
             layout.addWidget(button)
+            if "بدء" in (button.text() or ""):
+                pcaption = getattr(card, "_roomui_primary_caption", None)
+                if pcaption is None:
+                    pcaption = QLabel("الإجراء الأساسي الآن — يبدأ حساب الوقت فورًا", card)
+                    card._roomui_primary_caption = pcaption
+                pcaption.setObjectName("RoomPrimaryCaption")
+                pcaption.setWordWrap(True)
+                pcaption.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
+                pcaption.setContentsMargins(0, 4, 0, 4)
+                pcaption.setStyleSheet(
+                    "color: #5B7191; font-size: 9.5px; font-weight: 400;"
+                    " background: transparent; border: none;"
+                )
+                pcaption.setMinimumHeight(20)
+                pcaption.setMaximumHeight(28)
+                pcaption.setGraphicsEffect(None)
+                pcaption.show()
+                layout.addWidget(pcaption)
     for button in buckets[len(ACTION_GROUPS)]:
-        _style_action(button)
+        _style_action(button, metrics)
         layout.addWidget(button)
     layout.addStretch(1)
 
@@ -952,50 +1125,98 @@ def _regroup_actions(card, buttons) -> None:
     # bottom of the page, which is what the shipped screen already did.
     captioned = sum(1 for bucket in buckets[:len(ACTION_GROUPS)] if bucket)
     total = len(buttons)
-    needed = (ACTION_MARGIN_V * 2 + 28 + captioned * ACTION_CAPTION_HEIGHT
-              + total * ACTION_BUTTON_HEIGHT
-              + ACTION_SPACING * (1 + captioned + total - 1))
+    has_primary = any("بدء" in (b.text() or "") for b in buttons)
+    extra_caption = 30 if has_primary else 0
+    extra_gap = 1 if has_primary else 0
+    button_heights = sum(_button_height(b.text()) for b in buttons)
+    needed = (metrics["pad_v"] * 2 + metrics["title"]
+              + captioned * caption_height + button_heights + extra_caption
+              + metrics["action_gap"] * (1 + captioned + total - 1 + extra_gap))
     card.setMinimumHeight(needed)
 
 
-def _dress_actions(page) -> int:
+def _dress_actions(page, metrics) -> int:
     """Session control, then money, then close-out, then maintenance."""
     card = _card(page, "الإجراءات")
     if card is None:
         return 0
-    card.setMinimumWidth(ACTIONS_COLUMN)
+    card.setStyleSheet(
+        "background-color: #0D1626; border: 1px solid #1C2A44;"
+        " border-radius: 14px;"
+    )
+    card.setGraphicsEffect(None)
+    card.setMinimumWidth(metrics["actions"])
     buttons = [w for w in _widgets(card.layout()) if isinstance(w, QPushButton)]
-    signature = tuple(id(button) for button in buttons)
+    # البصمة فيها الأزرار نفسها والمستوى الحالي: مستوى جديد = إعادة ترتيب
+    # بالقياسات الجديدة، وبدون كده الأزرار بتفضل على ارتفاع المستوى القديم.
+    signature = (tuple(id(button) for button in buttons),
+                 metrics["button"], metrics["caption"], metrics["action_gap"],
+                 metrics["pad_h"], metrics["pad_v"], metrics["title"])
     if signature != getattr(page, "_roomui_action_signature", None):
         page._roomui_action_signature = signature
-        _regroup_actions(card, buttons)
+        _regroup_actions(card, buttons, metrics)
     else:
         for button in buttons:
-            _style_action(button)
+            _style_action(button, metrics)
+        pc = getattr(card, "_roomui_primary_caption", None)
+        if pc is not None:
+            pc.setStyleSheet(
+                "color: #5B7191; font-size: 9.5px; font-weight: 400;"
+                " background: transparent; border: none;"
+            )
+            pc.setContentsMargins(0, 4, 0, 4)
+            pc.setGraphicsEffect(None)
+            pc.show()
     return len(buttons)
 
 
-def _dress_session_card(page) -> None:
+def _dress_session_card(page, metrics) -> None:
     card = _card(page, "معلومات الجلسة")
     if card is None:
         return
+    card.setStyleSheet(
+        "background-color: #0D1626; border: 1px solid #1C2A44;"
+        " border-radius: 14px;"
+    )
+    card.setGraphicsEffect(None)
     layout = card.layout()
-    layout.setSpacing(4)
-    layout.setContentsMargins(14, 12, 14, 12)
+    layout.setSpacing(metrics["gap"])
+    layout.setContentsMargins(metrics["pad_h"], metrics["pad_v"],
+                              metrics["pad_h"], metrics["pad_v"])
 
     hero = card.findChild(QLabel, "DeviceTime")
+    if hero is not None:
+        hero.setVisible(True)
+        hero.setGraphicsEffect(None)
     title = _widgets(layout)[0] if layout.count() else None
     if title is not None:
         title.setObjectName("RoomSectionTitle")
-        title.setFixedHeight(28)
+        title.setFixedHeight(metrics["title"])
+        title.setStyleSheet(
+            "color: #F4F8FF; font-size: 15px; font-weight: 700;"
+            " background: transparent; border: none;"
+        )
+        title.setGraphicsEffect(None)
     for widget in _widgets(layout):
         if widget is hero or widget is title:
             continue
         if isinstance(widget, QLabel):
+            if not widget.isVisible():
+                widget.setMinimumHeight(0)
+                widget.setMaximumHeight(0)
+                widget.setGraphicsEffect(None)
+                continue
             widget.setObjectName("RoomInfoRow")
-            widget.setMinimumHeight(SESSION_ROW_HEIGHT)
-            widget.setMaximumHeight(SESSION_ROW_HEIGHT + 2)
+            widget.setMinimumHeight(metrics["row"])
+            widget.setMaximumHeight(metrics["row"] + 2)
             widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            widget.setStyleSheet(
+                "color: #A8BCD8; font-size: 13px; background: transparent;"
+                " border: none; padding: 0 2px;"
+            )
+            widget.setGraphicsEffect(None)
+            widget.setCursor(Qt.CursorShape.ArrowCursor)
+            widget._premium_hover_feedback = _NO_HOVER
 
     if hero is not None:
         # The shipped page buries the running clock in the middle of the list;
@@ -1004,81 +1225,304 @@ def _dress_session_card(page) -> None:
             layout.removeWidget(hero)
             layout.insertWidget(1, hero)
         hero.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        hero.setMinimumHeight(HERO_HEIGHT)
-        hero.setMaximumHeight(HERO_HEIGHT + 6)
+        hero.setMinimumHeight(metrics["hero"])
+        hero.setMaximumHeight(metrics["hero"] + 6)
+        hero.setStyleSheet(_hero_qss(metrics))
+        hero.setGraphicsEffect(None)
+        hero.setCursor(Qt.CursorShape.ArrowCursor)
+        hero._premium_hover_feedback = _NO_HOVER
 
     table = card.findChild(QTableWidget, "SessionDepositTable")
     if table is not None:
-        _tidy_table(table, DEPOSIT_TABLE_MIN)
+        _tidy_table(table, DEPOSIT_TABLE_MIN, metrics)
 
 
-def _dress_device_card(page) -> None:
+def _dress_device_card(page, metrics) -> None:
     """Six key/value rows instead of six labels stretched over the card."""
     card = _card(page, "معلومات الجهاز")
     if card is None:
         return
+    card.setStyleSheet(
+        "background-color: #0D1626; border: 1px solid #1C2A44;"
+        " border-radius: 14px;"
+    )
+    card.setGraphicsEffect(None)
     layout = card.layout()
-    layout.setSpacing(5)
-    layout.setContentsMargins(14, 12, 14, 12)
+    layout.setSpacing(metrics["gap"])
+    layout.setContentsMargins(metrics["pad_h"], metrics["pad_v"],
+                              metrics["pad_h"], metrics["pad_v"])
     widgets = _widgets(layout)
     title = widgets[0] if widgets else None
     for widget in widgets:
         if widget is title:
             widget.setObjectName("RoomSectionTitle")
-            widget.setFixedHeight(28)
+            widget.setFixedHeight(metrics["title"])
             continue
         if not isinstance(widget, QLabel):
             continue
         widget.setObjectName("RoomInfoRow")
-        widget.setMinimumHeight(INFO_ROW_HEIGHT)
-        widget.setMaximumHeight(INFO_ROW_HEIGHT + 2)
+        widget.setMinimumHeight(metrics["row"])
+        widget.setMaximumHeight(metrics["row"] + 2)
         widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-    last = layout.itemAt(layout.count() - 1)
-    if last is not None and last.widget() is not None:
+        widget.setStyleSheet(
+            "color: #A8BCD8; font-size: 13px; background: transparent;"
+            " border: none; padding: 0 2px;"
+        )
+        widget.setGraphicsEffect(None)
+        widget.setCursor(Qt.CursorShape.ArrowCursor)
+        widget._premium_hover_feedback = _NO_HOVER
+    if not getattr(card, "_roomui_stretch", False):
+        card._roomui_stretch = True
         layout.addStretch(1)
 
 
-def _tidy_table(table, minimum_height: int) -> None:
+def _tidy_table(table, minimum_height: int, metrics) -> None:
     table.setMinimumHeight(minimum_height)
     table.setShowGrid(False)
     table.setAlternatingRowColors(True)
     table.verticalHeader().setVisible(False)
-    table.verticalHeader().setDefaultSectionSize(TABLE_ROW_HEIGHT)
-    table.horizontalHeader().setFixedHeight(TABLE_HEADER_HEIGHT)
+    table.verticalHeader().setDefaultSectionSize(metrics["table_row"])
+    table.horizontalHeader().setFixedHeight(metrics["table_header"])
     table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
 
-def _trim_orders(page) -> None:
+def _orders_card(page):
+    table = getattr(page, "orders_table", None)
+    widget = table.parent() if table is not None else None
+    while widget is not None and widget is not page:
+        if widget.objectName() == "DeviceDetailCard":
+            return widget
+        widget = widget.parent()
+    return None
+
+
+def _trim_orders(page, metrics) -> None:
     table = getattr(page, "orders_table", None)
     if table is None:
         return
-    _tidy_table(table, ORDERS_TABLE_MIN)
+    _tidy_table(table, ORDERS_TABLE_MIN, metrics)
     table.horizontalHeader().setMinimumSectionSize(52)
+    card = _orders_card(page)
+    if card is None:
+        return
+    # كارت الطلبات كان الوحيد اللي لسه على الهامش والخط القديم.
+    layout = card.layout()
+    if layout is None:
+        return
+    layout.setSpacing(metrics["gap"])
+    layout.setContentsMargins(metrics["pad_h"], metrics["pad_v"],
+                              metrics["pad_h"], metrics["pad_v"])
+    for widget in _widgets(layout):
+        if isinstance(widget, QLabel):
+            widget.setObjectName("RoomSectionTitle")
+            widget.setFixedHeight(metrics["title"])
+            widget.setStyleSheet(
+                "color: #F4F8FF; font-size: 15px; font-weight: 700;"
+                " background: transparent; border: none;"
+            )
+            widget.setGraphicsEffect(None)
 
 
-def _mark_manual_button(page) -> None:
+def _mark_manual_button(page, metrics) -> None:
     button = page.findChild(QPushButton, "SessionTimeEdit")
     if button is None:
         return
     button.setStyleSheet(ACCENT_QSS)
-    button.setMinimumHeight(ACTION_BUTTON_HEIGHT + 6)
-    button.setMaximumHeight(ACTION_BUTTON_HEIGHT + 6)
+    button.setMinimumHeight(40)
+    button.setMaximumHeight(40)
+    button.setGraphicsEffect(None)
+    button.setCursor(Qt.CursorShape.ArrowCursor)
+    button._premium_hover_feedback = _NO_HOVER
     button.setToolTip("تصحيح وقت بداية جلسة شغّالة — للمالك أو المدير فقط")
+
+
+def _figure_source(page, name: str):
+    """Extract the value part from a session row label like 'تكلفة اللعب: 0.00'."""
+    label = getattr(page, name, None)
+    if label is None:
+        return ""
+    try:
+        text = label.text() or ""
+    except Exception:
+        return ""
+    if ":" in text:
+        return text.split(":", 1)[-1].strip()
+    return text.strip()
+
+
+def _ensure_figure_cells(page) -> None:
+    card = _card(page, "معلومات الجلسة")
+    if card is None:
+        return
+    if getattr(card, "_roomui_figures", False):
+        return
+    card._roomui_figures = True
+
+    from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QFontMetrics
+
+    container = QWidget(card)
+    container.setObjectName("RoomFigureRow")
+    row = QHBoxLayout(container)
+    row.setContentsMargins(0, 4, 0, 4)
+    row.setSpacing(6)
+
+    specs = (
+        ("تكلفة اللعب", "sess_gaming", False),
+        ("طلبات", "sess_orders", False),
+        ("إجمالي الحساب", "sess_total", False),
+        ("المدفوع مقدمًا", "sess_deposit_total", False),
+        ("المتبقي", "sess_due", True),
+    )
+    cells = []
+    labels = []
+    for label_text, source, tinted in specs:
+        cell = QFrame(container)
+        cell.setObjectName("RoomFigureCell")
+        cell.setProperty("tinted", True if tinted else False)
+        if tinted:
+            cell.setStyleSheet(
+                "background-color: #0F2A32; border: 1px solid #1E5A63;"
+                " border-radius: 10px;"
+            )
+        else:
+            cell.setStyleSheet(
+                "background-color: #0A1424; border: 1px solid #17253D;"
+                " border-radius: 10px;"
+            )
+        cell.setGraphicsEffect(None)
+        v = QVBoxLayout(cell)
+        v.setContentsMargins(6, 6, 6, 6)
+        v.setSpacing(2)
+        lbl = QLabel(label_text, cell)
+        lbl.setObjectName("RoomFigureLabel")
+        lbl.setProperty("tinted", True if tinted else False)
+        lbl.setWordWrap(False)
+        lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if tinted:
+            lbl.setStyleSheet(
+                "color: #7DD3FC; font-size: 10px; font-weight: 400;"
+                " background: transparent; border: none;"
+            )
+        else:
+            lbl.setStyleSheet(
+                "color: #6B80A0; font-size: 10px; font-weight: 400;"
+                " background: transparent; border: none;"
+            )
+        lbl.setGraphicsEffect(None)
+        lbl.setCursor(Qt.CursorShape.ArrowCursor)
+        lbl._premium_hover_feedback = _NO_HOVER
+        val = QLabel("", cell)
+        val.setObjectName("RoomFigureValue")
+        val.setProperty("tinted", True if tinted else False)
+        val.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        if tinted:
+            val.setStyleSheet(
+                "color: #A7F3D0; font-size: 19px; font-weight: 700;"
+                " background: transparent; border: none;"
+            )
+        else:
+            val.setStyleSheet(
+                "color: #EAF2FF; font-size: 15px; font-weight: 700;"
+                " background: transparent; border: none;"
+            )
+        val.setGraphicsEffect(None)
+        val.setCursor(Qt.CursorShape.ArrowCursor)
+        val._premium_hover_feedback = _NO_HOVER
+        v.addWidget(lbl)
+        v.addWidget(val)
+        row.addWidget(cell, 1)
+        cells.append((source, val))
+        labels.append(lbl)
+
+    # Size every cell from the widest label + 22px padding.
+    widest = 0
+    for lbl in labels:
+        fm = QFontMetrics(lbl.font())
+        widest = max(widest, fm.horizontalAdvance(lbl.text()))
+    cell_width = widest + 22
+    for source, val in cells:
+        # find the cell parent of val
+        pass
+    for i in range(container.layout().count()):
+        cell = container.layout().itemAt(i).widget()
+        if cell is not None:
+            cell.setMinimumWidth(cell_width)
+            cell.setMaximumWidth(10**9)
+
+    card._roomui_figure_cells = cells
+
+    # Hide the now-duplicated figure rows; cells are the visible source.
+    for attr in ("sess_elapsed", "sess_gaming", "sess_orders", "sess_total",
+                 "sess_deposit_total", "sess_due"):
+        w = getattr(page, attr, None)
+        if w is not None:
+            w.setVisible(False)
+            w.setMinimumHeight(0)
+            w.setMaximumHeight(0)
+            w.setGraphicsEffect(None)
+
+    # Insert container into session card layout after the timer hero.
+    layout = card.layout()
+    hero = page.findChild(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "DeviceTime")
+    pos = 2
+    if hero is not None:
+        pos = max(2, layout.indexOf(hero) + 1)
+    layout.insertWidget(pos, container)
+    container.show()
+
+
+def _sync_figure_cells(page) -> None:
+    card = _card(page, "معلومات الجلسة")
+    if card is None or not getattr(card, "_roomui_figures", False):
+        return
+    for source, val in getattr(card, "_roomui_figure_cells", []):
+        val.setText(_figure_source(page, source))
+
+
+def _clear_shadows(page) -> None:
+    """Remove any drop-shadow/graphics effect from every widget on the detail page."""
+    for widget in page.findChildren(QWidget):
+        try:
+            widget.setGraphicsEffect(None)
+        except Exception:
+            pass
+        try:
+            widget.setCursor(Qt.CursorShape.ArrowCursor)
+        except Exception:
+            pass
+        try:
+            widget._premium_hover_feedback = _NO_HOVER
+        except Exception:
+            pass
+
+
+def _apply(page) -> None:
+    """مستوى واحد بيتطبّق في المرة — كل قياس جاي من جدول المستويات."""
+    _clear_shadows(page)
+    metrics = _metrics(page)
+    page._roomui_level = _level(int(page.width()))
+    _balance_columns(page, metrics)
+    _dress_actions(page, metrics)
+    _dress_session_card(page, metrics)
+    _ensure_figure_cells(page)
+    _sync_figure_cells(page)
+    _dress_device_card(page, metrics)
+    _trim_orders(page, metrics)
+    _mark_manual_button(page, metrics)
+    _stack_orders(page)
 
 
 def fix(page) -> bool:
     if getattr(page, "_roomui_fixed", False):
         return False
     page.setStyleSheet(DETAIL_QSS)
-    _balance_columns(page)
-    _dress_actions(page)
-    _dress_session_card(page)
-    _dress_device_card(page)
-    _trim_orders(page)
-    _mark_manual_button(page)
-    _stack_orders(page)
+    page.setGraphicsEffect(None)
+    _apply(page)
     page._roomui_fixed = True
-    _log("fixed", type(page).__name__, page.width(), "x", page.height())
+    _log("fixed", type(page).__name__, page.width(), "x", page.height(),
+         "level", _level(page.width()))
     return True
 
 
@@ -1104,21 +1548,28 @@ def _wrap_detail(page_class) -> None:
         # The action column is only complete after the first refresh — the
         # manual-start button and the pause/resume pair appear there.
         try:
-            _dress_actions(self)
-            _dress_session_card(self)
-            _trim_orders(self)
-            _mark_manual_button(self)
-            # الـ grid بيتبني أول مرة وهو فاضي، وفيه إعادة توزيع بتحصل جوه
-            # حلقة الأحداث بعد load — فبنعيد التثبيت دلوقتي وكمان مرة تانية
-            # بعد ما الحلقة تستقر. الدالة idempotent: لو الخلايا مظبوطة بترجع.
-            _stack_orders(self)
+            _apply(self)
             from PySide6.QtCore import QTimer
-            QTimer.singleShot(0, lambda target=self: _stack_orders(target))
+            QTimer.singleShot(0, lambda target=self: _apply(target))
         except Exception as exc:
             _log("re-dress failed:", exc)
         return result
 
     page_class.load = load
+
+    # Keep figure cells in sync with the (hidden) source rows after every refresh.
+    if hasattr(page_class, "refresh"):
+        original_refresh = page_class.refresh
+
+        def refresh(self, *args, **kwargs):
+            result = original_refresh(self, *args, **kwargs)
+            try:
+                _sync_figure_cells(self)
+            except Exception as exc:
+                _log("figure sync failed:", exc)
+            return result
+
+        page_class.refresh = refresh
 
     # الـ vendor بيعيد توزيع الـ info_grid جوه resizeEvent، وده كان بيرجّع
     # كارت الطلبات فوق ويخلي الإجراءات تحت — فكل تغيير حجم بيبطل الترتيب.
@@ -1129,11 +1580,11 @@ def _wrap_detail(page_class) -> None:
         result = original_resize(self, event)
         try:
             from PySide6.QtCore import QTimer
-            # إعادة توزيع الـ vendor بتاعة resizeEvent مؤجَّلة هي كمان، فبنعيد
-            # التثبيت مرتين: مرة الحال ومرة بعد ما مؤجلته تخلص.
-            _stack_orders(self)
-            QTimer.singleShot(0, lambda target=self: _stack_orders(target))
-            QTimer.singleShot(120, lambda target=self: _stack_orders(target))
+            # المستوى بيتحسب من عرض المحتوى الجديد، ثم ترتيب الخلايا بيتثبّت
+            # مرة دلوقتي ومرة بعد ما إعادة توزيع الـ vendor المؤجَّلة تخلص.
+            _apply(self)
+            QTimer.singleShot(0, lambda target=self: _apply(target))
+            QTimer.singleShot(120, lambda target=self: _apply(target))
         except Exception as exc:
             _log("resize re-stack failed:", exc)
         return result
@@ -1150,6 +1601,13 @@ def _wrap_dashboard(page_class) -> None:
             _dress_dashboard(self)
         except Exception as exc:
             _log("dashboard fix failed:", exc)
+        # The room detail page is created during SessionsPage init; dress it now.
+        detail = getattr(self, "detail_page", None)
+        if detail is not None:
+            try:
+                fix(detail)
+            except Exception as exc:
+                _log("detail fix via dashboard failed:", exc)
 
     page_class.__init__ = __init__
 

@@ -26,6 +26,16 @@ _FINANCIAL_TABLES = {
     "customer_credits",
 }
 _WAITING_SHIFT_ERROR = "missing_open_shift"
+# إعدادات المكان اتجاهها واحد: ديسكتوب → سحابة → موبايل وويب. لو وصلت نسخة
+# من السحابة للديسكتوب بنرفضها بدل ما نكتبها فوق بياناته.
+_DESKTOP_ONLY_ENTITIES = {
+    "devices",
+    "users",
+    "employee_permissions",
+    "app_settings",
+    "branch_settings",
+    "roles",
+}
 _RETRYABLE_PREFIX = "retryable:"
 
 
@@ -726,6 +736,14 @@ def _apply_change(
     requested_entity = change.get("entity")
     if not isinstance(requested_entity, str) or not requested_entity:
         raise RemoteApplyError("change is missing a valid entity name")
+
+    if requested_entity.casefold() in _DESKTOP_ONLY_ENTITIES:
+        return {
+            "status": "unsupported",
+            "entity": requested_entity,
+            "reason": "configuration flows desktop -> cloud only",
+            "skipped_columns": [],
+        }
 
     if requested_entity.casefold() == _BRANCH_SETTINGS_ENTITY:
         return _apply_branch_settings(connection, change, seq)

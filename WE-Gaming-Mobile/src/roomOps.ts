@@ -41,35 +41,3 @@ export function buildRoomBookingOperation(values: {
   ])
 }
 
-export function buildRoomAddOperation(values: {
-  identity: Identity
-  name: string
-  hourlyRate: number
-}): QueuedOperation {
-  const id = temporaryId()
-  return createOperation('device_add', {
-    device_id: id,
-    name: values.name,
-  }, [
-    rowChange('devices', {
-      id,
-      name: values.name,
-      hourly_rate: values.hourlyRate,
-      sort_order: 0,
-      category: 'ps5',
-      maintenance: 0,
-      is_active: 1,
-      is_archived: 0,
-    }, 'insert'),
-  ])
-}
-
-export function buildRoomDeleteOperation(values: {
-  deviceId: number
-}): QueuedOperation {
-  return createOperation('device_delete', {
-    device_id: values.deviceId,
-  }, [
-    rowChange('devices', { id: values.deviceId }, 'delete'),
-  ])
-}

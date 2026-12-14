@@ -63,6 +63,34 @@ JOURNAL_TABLES = (
     "customer_credits",
 )
 
+# اتجاه واحد بس: الديسكتوب → السحابة → الموبايل/الويب. الجداول دي ممنوع
+# ترجع من السحابة للديسكتوب، والموبايل والويب بيقروها بس ومش بيكتبوها.
+CONFIG_ENTITIES = (
+    "devices",
+    "users",
+    "employee_permissions",
+    "app_settings",
+    "branch_settings",
+    "roles",
+)
+
+# أعمدة ممنوعة من المزامنة نهائيًا: كلمات السر والهاشات وأكواد التفعيل والمفاتيح
+# والتوكنات. أي جدول فيه عمود من دول بيتفلتر قبل ما يتكتب في السجل.
+SECRET_COLUMNS = (
+    "password_hash",
+    "salt",
+    "password",
+    "password_salt",
+    "activation_code",
+    "service_key",
+    "service_role_key",
+    "api_key",
+    "access_token",
+    "refresh_token",
+    "device_token",
+    "push_token",
+)
+
 # الأعمدة الحقيقية لجدول devices اللي يُرسل إلى السحابة.
 DEVICE_COLUMNS = (
     "id", "name", "hourly_rate", "sort_order", "category",
@@ -332,6 +360,7 @@ def ensure_schema(db, force: bool = False) -> bool:
         columns = [
             (name, kind) for name, kind in _columns(db, table)
             if "BLOB" not in str(kind).upper()
+            and name.casefold() not in SECRET_COLUMNS
         ]
         if table == "devices":
             allowed = set(DEVICE_COLUMNS)
@@ -807,9 +836,10 @@ def install_device_hooks(db_module=None) -> int:
         return 0
 
     def _kind_for(method_name, args, kwargs):
-        if method_name == "delete_device":
+        if method_name in ("delete_device", "archive_device_hard", "remove_device"):
             return "device_delete"
-        if method_name in ("update_device", "set_device_active", "set_device_maintenance"):
+        if method_name in ("update_device", "set_device_active", "set_device_maintenance",
+                          "archive_device", "set_device_archived"):
             return "device_update"
         if method_name == "save_device_settings":
             updates = args[0] if args else kwargs.get("updates")
@@ -823,7 +853,8 @@ def install_device_hooks(db_module=None) -> int:
 
     wrapped_count = 0
     for method_name in (
-        "delete_device", "save_device_settings", "set_device_active",
+        "delete_device", "archive_device", "set_device_archived", "remove_device",
+        "save_device_settings", "set_device_active",
         "set_device_maintenance", "update_device",
     ):
         original = getattr(database, method_name, None)
@@ -858,6 +889,7 @@ def install_device_hooks(db_module=None) -> int:
 
 _SETTINGS_KEYS = (
     "multi_hourly_rate", "per_visit_rate", "individual_hourly_rate",
+    "console_hourly_rate",
     "receipt_business_name", "receipt_phone", "receipt_paper_size",
     "receipt_font_size", "receipt_logo_width", "receipt_message",
     "receipt_logo", "brand_logo_path",
@@ -956,6 +988,7 @@ def branch_settings_snapshot(db) -> dict:
             "multi": float(settings.get("multi_hourly_rate") or 0),
             "per_visit": float(settings.get("per_visit_rate") or 0),
             "individual": float(settings.get("individual_hourly_rate") or 0),
+            "console": float(settings.get("console_hourly_rate") or 0),
         },
         "receipt": {
             "business_name": settings.get("receipt_business_name", ""),
@@ -1093,7 +1126,8 @@ def install_settings_hooks(db_module=None) -> int:
         return 0
     wrapped_count = 0
     for name in ("update_app_settings", "update_booking_rates", "add_user",
-                 "set_user_active", "save_employee_permissions"):
+                 "set_user_active", "save_employee_permissions", "delete_user",
+                 "restore_user", "update_user"):
         original = getattr(database, name, None)
         if original is None or getattr(original, "_oplog_settings", False):
             continue
